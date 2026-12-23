@@ -1,0 +1,19 @@
+# TRMNL OG: ESP32-C3, 4 MB flash
+CONFIG_IDF_TARGET="esp32c3"
+CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
+# Flash clock of the stock firmware build
+CONFIG_ESPTOOLPY_FLASHFREQ_40M=y
+
+# The stock firmware's partition layout, so its saved settings (NVS) stay
+# untouched and flashing the stock firmware back just works.
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+
+# The log goes to the USB port (`make monitor`).
+CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
+CONFIG_BOOTLOADER_LOG_LEVEL_WARN=y
+
+# The main task makes the HTTP requests.
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192
+
+CONFIG_COMPILER_OPTIMIZATION_SIZE=y

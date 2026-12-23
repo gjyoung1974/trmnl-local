@@ -1,0 +1,9 @@
+/.deps/
+/build/
+/test/out/
+/sdkconfig
+/sdkconfig.old
+/local.mk
+/managed_components/
+/dependencies.lock
+/main/config.h
