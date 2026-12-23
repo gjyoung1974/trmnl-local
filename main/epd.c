@@ -17,6 +17,7 @@ enum {
   CMD_PWR = 0x01, // power setting
   CMD_POFF = 0x02, // power off
   CMD_PON = 0x04, // power on
+  CMD_DSLP = 0x07, // deep sleep
   CMD_DTM1 = 0x10, // data, "old" plane
   CMD_DRF = 0x12, // display refresh
   CMD_DTM2 = 0x13, // data, "new" plane
@@ -294,4 +295,9 @@ esp_err_t epd_update(epd_mode_t mode, const uint8_t *shown, const uint8_t *frame
   wait_idle(5000);
   ESP_LOGD(TAG, "update (mode %d) took %d ms", mode, (int)((esp_timer_get_time() - start) / 1000));
   return err;
+}
+
+void epd_sleep(void) {
+  const uint8_t check_code = 0xa5;
+  command(CMD_DSLP, &check_code, 1);
 }

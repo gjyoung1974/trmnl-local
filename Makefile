@@ -10,9 +10,12 @@
 #   make serve      example server: the page is the output of ./stats.sh
 #   make weather PLACE=Seattle
 #                   weather forecast server
-#   make monitor    device log (Ctrl-] to quit); resets the device
+#   make monitor    device log and, after Enter, the settings menu (Ctrl-] to quit);
+#                   resets the device
 #   make menuconfig edit sdkconfig
-#   make test       host tests for the terminal emulator (cc only, no ESP-IDF)
+#   make test       host tests for the terminal emulator, forecast page and settings menu
+#   make assets     regenerate the forecast screen's fonts and icons (needs Pillow)
+#   make map        regenerate the map's coastlines and borders (downloads Natural Earth data)
 #   make font FONT=/usr/share/consolefonts/Lat15-Terminus24x12.psf.gz
 #                   switch font; the character grid follows the font size
 #
@@ -53,7 +56,7 @@ IDF_ENV = IDF_PATH=$(IDF_PATH) IDF_TOOLS_PATH=$(IDF_TOOLS_PATH) \
 SETUP_STAMP := $(DEPS)/.setup-$(IDF_VERSION)
 
 .PHONY: all build setup flash app-flash monitor menuconfig size clean distclean \
-        test font serve weather check-port
+        test font assets map serve weather check-port
 
 all: build
 
@@ -85,10 +88,10 @@ $(SETUP_STAMP): | $(IDF_PATH)/.git
 $(BUILD)/build.ninja: $(SETUP_STAMP) CMakeLists.txt main/CMakeLists.txt sdkconfig.defaults partitions.csv
 	$(IDF_ENV) cmake -G Ninja -S . -B $(BUILD) -DIDF_TARGET=$(IDF_TARGET) -DPYTHON=$(PY)
 
-# Wi-Fi name, password and the page URL. Not checked in.
+# Wi-Fi name, password and what to show. Not checked in.
 main/config.h:
 	cp main/config.example.h $@
-	@echo "Created $@: set your Wi-Fi and the page URL in it, then run make again."; exit 1
+	@echo "Created $@: set your Wi-Fi and your place in it, then run make again."; exit 1
 
 build: $(BUILD)/build.ninja main/config.h
 	$(IDF_ENV) ninja -C $(BUILD)
@@ -124,10 +127,23 @@ serve:
 weather:
 	python3 tools/weather.py --port $(SERVE_PORT) "$(PLACE)"
 
+# Regenerates main/assets.c and main/assets.h (both checked in).
+assets:
+	python3 tools/mkassets.py
+
+# Regenerates main/mapdata.c (checked in) from Natural Earth's public domain
+# 1:110m data, downloaded into $(BUILD)/ne.
+NE_URL   := https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson
+NE_FILES := ne_110m_land ne_110m_lakes ne_110m_admin_0_boundary_lines_land ne_110m_admin_1_states_provinces_lines
+map:
+	mkdir -p $(BUILD)/ne
+	for f in $(NE_FILES); do test -s $(BUILD)/ne/$$f.geojson || curl -fsSL -o $(BUILD)/ne/$$f.geojson $(NE_URL)/$$f.geojson || exit 1; done
+	python3 tools/mkmap.py $(BUILD)/ne
+
 # ---- host tests -----------------------------------------------------------
 
 test:
-	$(MAKE) -C test
+	$(MAKE) -C test CJSON=$(IDF_PATH)/components/json/cJSON
 
 clean:
 	rm -rf $(BUILD)

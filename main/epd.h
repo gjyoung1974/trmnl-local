@@ -18,3 +18,7 @@ esp_err_t epd_init(void); // pins and SPI bus; once per boot
 // now, which EPD_MODE_PARTIAL compares against; the other modes ignore it.
 // Returns when the panel has finished and its drive circuit is powered down.
 esp_err_t epd_update(epd_mode_t mode, const uint8_t *shown, const uint8_t *frame);
+
+// Puts the panel's controller into its deep sleep, before the chip sleeps.
+// The image stays, and the next epd_update wakes the controller with a reset.
+void epd_sleep(void);

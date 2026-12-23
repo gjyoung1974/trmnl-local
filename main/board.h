@@ -10,5 +10,8 @@
 #define PIN_EPD_RST  10
 #define PIN_EPD_BUSY 4 // low while the panel is busy
 
+// The button on the back: pressed = low. (PIN_INTERRUPT in the stock firmware.)
+#define PIN_BUTTON   2
+
 #define EPD_WIDTH    800
 #define EPD_HEIGHT   480

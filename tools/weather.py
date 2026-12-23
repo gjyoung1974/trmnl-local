@@ -4,6 +4,10 @@
     tools/weather.py [--port 8080] [--units metric|imperial] PLACE
     tools/weather.py --lat 47.61 --lon -122.33 [--name Seattle]
     tools/weather.py --once PLACE          # print the page and exit
+    tools/weather.py --config PLACE        # print main/config.h lines for the firmware
+
+The firmware can also fetch and draw this forecast itself, with no server:
+see WEATHER_ in main/config.example.h.
 
 Every GET, whatever the path, answers with the forecast as an 80x24 text page.
 The forecast comes from open-meteo.com (free, no key) and is fetched in the
@@ -335,6 +339,8 @@ def main():
     parser.add_argument("--refresh", type=float, default=15, metavar="MINUTES",
                         help="how often to fetch a new forecast (default 15)")
     parser.add_argument("--once", action="store_true", help="print the page and exit")
+    parser.add_argument("--config", action="store_true",
+                        help="print the main/config.h lines for the place and exit")
     args = parser.parse_args()
 
     if args.lat is not None and args.lon is not None:
@@ -349,6 +355,14 @@ def main():
         units = args.units or ("imperial" if place.get("country_code") in IMPERIAL_COUNTRIES else "metric")
     else:
         parser.error("give a place name, or --lat and --lon")
+
+    if args.config:
+        print(f'#define WEATHER_PLACE       "{name}"')
+        print(f"#define WEATHER_LATITUDE    {lat:.4f}")
+        print(f"#define WEATHER_LONGITUDE   {lon:.4f}")
+        print(f"#define WEATHER_IMPERIAL    {int(units == 'imperial')}")
+        print(f"#define WEATHER_REFRESH_MIN {args.refresh:g}")
+        return
 
     forecast = Forecast(lat, lon, latin1(name), units, args.refresh * 60)
     if args.once:

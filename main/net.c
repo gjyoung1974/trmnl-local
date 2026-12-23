@@ -2,22 +2,26 @@
 
 #include <stdio.h>
 #include <string.h>
+#include <time.h>
 
+#include "esp_crt_bundle.h"
 #include "esp_event.h"
 #include "esp_http_client.h"
 #include "esp_log.h"
 #include "esp_netif.h"
+#include "esp_netif_sntp.h"
 #include "esp_wifi.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/event_groups.h"
-#include "nvs_flash.h"
 
 #define ONLINE         BIT0
-#define HTTP_TIMEOUT_MS 5000
+#define HTTP_TIMEOUT_MS 10000 // an https connection takes a few seconds to set up
 
 static const char *TAG = "net";
 
 static EventGroupHandle_t state;
+static char network[33];
+static esp_ip4_addr_t address;
 
 static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data) {
   if (base == WIFI_EVENT && id == WIFI_EVENT_STA_START) {
@@ -28,19 +32,17 @@ static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data) {
   } else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
     const ip_event_got_ip_t *got = data;
     ESP_LOGI(TAG, "online as " IPSTR, IP2STR(&got->ip_info.ip));
+    address = got->ip_info.ip;
     xEventGroupSetBits(state, ONLINE);
   }
 }
 
 void net_start(const char *ssid, const char *password) {
   state = xEventGroupCreate();
+  strlcpy(network, ssid, sizeof(network));
 
-  // NVS only caches the radio calibration here. It is never erased, and the
-  // Wi-Fi settings stay out of it, so the stock firmware's saved settings in
-  // the same partition are left alone.
-  esp_err_t err = nvs_flash_init();
-  if (err != ESP_OK) ESP_LOGW(TAG, "nvs: %s (the radio recalibrates on every boot)", esp_err_to_name(err));
-
+  // The driver keeps nothing in NVS but the radio calibration (nvs_enable
+  // below): the network name and password come from settings.c.
   ESP_ERROR_CHECK(esp_netif_init());
   ESP_ERROR_CHECK(esp_event_loop_create_default());
   esp_netif_create_default_wifi_sta();
@@ -63,26 +65,87 @@ bool net_wait_online(int timeout_ms) {
   return xEventGroupWaitBits(state, ONLINE, pdFALSE, pdTRUE, pdMS_TO_TICKS(timeout_ms)) & ONLINE;
 }
 
-int net_get(const char *url, char *buf, size_t cap, char *err, size_t err_size) {
-  esp_http_client_config_t cfg = {.url = url, .timeout_ms = HTTP_TIMEOUT_MS};
+void net_stop(void) { esp_wifi_stop(); }
+
+void net_status(char *buf, size_t cap) {
+  if (xEventGroupGetBits(state) & ONLINE) {
+    snprintf(buf, cap, "online on \"%s\" as " IPSTR, network, IP2STR(&address));
+  } else {
+    snprintf(buf, cap, "not connected to \"%s\"", network);
+  }
+}
+
+void net_time_start(const char *server) {
+  esp_sntp_config_t cfg = ESP_NETIF_SNTP_DEFAULT_CONFIG(server);
+  esp_err_t err = esp_netif_sntp_init(&cfg); // asks now, and again every hour
+  if (err != ESP_OK) ESP_LOGW(TAG, "sntp: %s", esp_err_to_name(err));
+}
+
+bool net_time_known(void) {
+  return time(NULL) > 1700000000; // the clock starts at 1970 and jumps when NTP answers
+}
+
+// Keeps the Date header of the response.
+static esp_err_t on_http_event(esp_http_client_event_t *event) {
+  char *date = event->user_data;
+  if (event->event_id == HTTP_EVENT_ON_HEADER && date && strcasecmp(event->header_key, "Date") == 0) {
+    strlcpy(date, event->header_value, NET_DATE_SIZE);
+  }
+  return ESP_OK;
+}
+
+bool net_fetch(const char *url, net_sink_t sink, void *ctx, char *date, char *err, size_t err_size) {
+  if (date) date[0] = '\0';
+  esp_http_client_config_t cfg = {
+    .url = url,
+    .timeout_ms = HTTP_TIMEOUT_MS,
+    // The request line has to fit the send buffer, and the forecast and WSPR
+    // URLs are longer than the default 512 bytes. GitHub sends long headers.
+    .buffer_size_tx = 2048,
+    .buffer_size = 2048,
+    .crt_bundle_attach = esp_crt_bundle_attach, // for https: the usual root certificates
+    .event_handler = on_http_event,
+    .user_data = date,
+  };
   esp_http_client_handle_t client = esp_http_client_init(&cfg);
   if (!client) {
     snprintf(err, err_size, "bad URL");
-    return -1;
+    return false;
   }
 
-  int len = -1;
+  bool ok = false;
   esp_err_t e = esp_http_client_open(client, 0);
   if (e != ESP_OK) {
     snprintf(err, err_size, "cannot connect (%s)", esp_err_to_name(e));
   } else if (esp_http_client_fetch_headers(client) < 0) {
     snprintf(err, err_size, "no response");
   } else if (esp_http_client_get_status_code(client) != 200) {
+    // 403 from GitHub: too many requests from this address in the last hour.
     snprintf(err, err_size, "HTTP status %d", esp_http_client_get_status_code(client));
-  } else if ((len = esp_http_client_read_response(client, buf, (int)cap)) < 0) {
-    snprintf(err, err_size, "connection lost while reading");
-    len = -1;
+  } else {
+    char chunk[512];
+    int n;
+    while ((n = esp_http_client_read(client, chunk, sizeof(chunk))) > 0) sink(ctx, chunk, (size_t)n);
+    ok = n == 0 && esp_http_client_is_complete_data_received(client);
+    if (!ok) snprintf(err, err_size, "connection lost while reading");
   }
   esp_http_client_cleanup(client); // also closes the connection
-  return len;
+  return ok;
+}
+
+typedef struct {
+  char *buf;
+  size_t cap, len;
+} collect_t;
+
+static void collect(void *ctx, const char *data, size_t len) {
+  collect_t *c = ctx;
+  if (len > c->cap - c->len) len = c->cap - c->len; // a longer body is cut
+  memcpy(c->buf + c->len, data, len);
+  c->len += len;
+}
+
+int net_get(const char *url, char *buf, size_t cap, char *err, size_t err_size) {
+  collect_t c = {buf, cap, 0};
+  return net_fetch(url, collect, &c, NULL, err, err_size) ? (int)c.len : -1;
 }

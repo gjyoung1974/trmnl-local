@@ -1,0 +1,459 @@
+{
+  "total_count": 5,
+  "incomplete_results": false,
+  "items": [
+    {
+      "url": "https://api.github.com/repos/gjyoung1974/rigface/issues/38",
+      "repository_url": "https://api.github.com/repos/gjyoung1974/rigface",
+      "labels_url": "https://api.github.com/repos/gjyoung1974/rigface/issues/38/labels{/name}",
+      "comments_url": "https://api.github.com/repos/gjyoung1974/rigface/issues/38/comments",
+      "events_url": "https://api.github.com/repos/gjyoung1974/rigface/issues/38/events",
+      "html_url": "https://github.com/gjyoung1974/rigface/issues/38",
+      "id": 7228231215,
+      "node_id": "I_kwDOVzxgS88AAAABrtYOLw",
+      "number": 38,
+      "title": "can connect to Hermes SDR but not a qmx+",
+      "user": {
+        "login": "g4fre",
+        "id": 2244805,
+        "node_id": "MDQ6VXNlcjIyNDQ4MDU=",
+        "avatar_url": "https://avatars.githubusercontent.com/u/2244805?v=4",
+        "gravatar_id": "",
+        "url": "https://api.github.com/users/g4fre",
+        "html_url": "https://github.com/g4fre",
+        "followers_url": "https://api.github.com/users/g4fre/followers",
+        "following_url": "https://api.github.com/users/g4fre/following{/other_user}",
+        "gists_url": "https://api.github.com/users/g4fre/gists{/gist_id}",
+        "starred_url": "https://api.github.com/users/g4fre/starred{/owner}{/repo}",
+        "subscriptions_url": "https://api.github.com/users/g4fre/subscriptions",
+        "organizations_url": "https://api.github.com/users/g4fre/orgs",
+        "repos_url": "https://api.github.com/users/g4fre/repos",
+        "events_url": "https://api.github.com/users/g4fre/events{/privacy}",
+        "received_events_url": "https://api.github.com/users/g4fre/received_events",
+        "type": "User",
+        "user_view_type": "public",
+        "site_admin": false
+      },
+      "labels": [
+
+      ],
+      "state": "open",
+      "locked": false,
+      "assignees": [
+
+      ],
+      "milestone": null,
+      "comments": 1,
+      "created_at": "2026-12-23T21:08:34Z",
+      "updated_at": "2026-12-23T22:39:00Z",
+      "closed_at": null,
+      "assignee": null,
+      "author_association": "NONE",
+      "issue_field_values": [
+
+      ],
+      "type": null,
+      "status": {
+        "id": 2,
+        "name": "Backlog",
+        "category": "backlog"
+      },
+      "active_lock_reason": null,
+      "sub_issues_summary": {
+        "total": 0,
+        "completed": 0,
+        "percent_completed": 0
+      },
+      "issue_dependencies_summary": {
+        "blocked_by": 0,
+        "total_blocked_by": 0,
+        "blocking": 0,
+        "total_blocking": 0
+      },
+      "body": "continuing from the closed #27 \n\nv0.2.3 wasnt available so i installed v0.2.4 instead\n\ndownloaded the deb to the ubuntu downloads directory, but it wouldnt allow me to install from there as insufficient permissions\n\nso i moved the deb to a rigface directory and it installed from there without issues\n\nwhen i launched it it found my hermes receive and it works fine (although i have to choose USB to hear stations on 80m not LSB)\n\nto stop it finding the hermes on the network i unplugged the rj45 and let it search for a qmx+ on its usb port. I assume(to get the spectrum) the qmx+ has to be in IQ mode? It failed to find it, depite power cycling the qmx+ many times\n\nIf i take the qmx+ out of iq mode the ubuntu machine does find the two qmx audio devices so the usb cable is ok\nDave",
+      "reactions": {
+        "url": "https://api.github.com/repos/gjyoung1974/rigface/issues/38/reactions",
+        "total_count": 0,
+        "+1": 0,
+        "-1": 0,
+        "laugh": 0,
+        "hooray": 0,
+        "confused": 0,
+        "heart": 0,
+        "rocket": 0,
+        "eyes": 0
+      },
+      "timeline_url": "https://api.github.com/repos/gjyoung1974/rigface/issues/38/timeline",
+      "performed_via_github_app": null,
+      "state_reason": null,
+      "pinned_comment": null,
+      "score": 1.0
+    },
+    {
+      "url": "https://api.github.com/repos/gjyoung1974/rigface/issues/39",
+      "repository_url": "https://api.github.com/repos/gjyoung1974/rigface",
+      "labels_url": "https://api.github.com/repos/gjyoung1974/rigface/issues/39/labels{/name}",
+      "comments_url": "https://api.github.com/repos/gjyoung1974/rigface/issues/39/comments",
+      "events_url": "https://api.github.com/repos/gjyoung1974/rigface/issues/39/events",
+      "html_url": "https://github.com/gjyoung1974/rigface/issues/39",
+      "id": 7230144553,
+      "node_id": "I_kwDOVzxgS88AAAABrvNAKQ",
+      "number": 39,
+      "title": "No rigface receive or rigface transmit entries seen in WSJTX audio devices",
+      "user": {
+        "login": "g4fre",
+        "id": 2244805,
+        "node_id": "MDQ6VXNlcjIyNDQ4MDU=",
+        "avatar_url": "https://avatars.githubusercontent.com/u/2244805?v=4",
+        "gravatar_id": "",
+        "url": "https://api.github.com/users/g4fre",
+        "html_url": "https://github.com/g4fre",
+        "followers_url": "https://api.github.com/users/g4fre/followers",
+        "following_url": "https://api.github.com/users/g4fre/following{/other_user}",
+        "gists_url": "https://api.github.com/users/g4fre/gists{/gist_id}",
+        "starred_url": "https://api.github.com/users/g4fre/starred{/owner}{/repo}",
+        "subscriptions_url": "https://api.github.com/users/g4fre/subscriptions",
+        "organizations_url": "https://api.github.com/users/g4fre/orgs",
+        "repos_url": "https://api.github.com/users/g4fre/repos",
+        "events_url": "https://api.github.com/users/g4fre/events{/privacy}",
+        "received_events_url": "https://api.github.com/users/g4fre/received_events",
+        "type": "User",
+        "user_view_type": "public",
+        "site_admin": false
+      },
+      "labels": [
+
+      ],
+      "state": "open",
+      "locked": false,
+      "assignees": [
+
+      ],
+      "milestone": null,
+      "comments": 0,
+      "created_at": "2026-12-23T22:37:42Z",
+      "updated_at": "2026-12-23T22:37:42Z",
+      "closed_at": null,
+      "assignee": null,
+      "author_association": "NONE",
+      "issue_field_values": [
+
+      ],
+      "type": null,
+      "status": {
+        "id": 2,
+        "name": "Backlog",
+        "category": "backlog"
+      },
+      "active_lock_reason": null,
+      "sub_issues_summary": {
+        "total": 0,
+        "completed": 0,
+        "percent_completed": 0
+      },
+      "issue_dependencies_summary": {
+        "blocked_by": 0,
+        "total_blocked_by": 0,
+        "blocking": 0,
+        "total_blocking": 0
+      },
+      "body": "if i choose mode as digi and start wsjt-x i do not see any rigface receive or rigface transmit. If i understand the \"devices for other programs\" text under audio devices, it should start automatically?\n\ni have restarted rigface and wsjt-x a few times but no difference\nDave G4FRE WW2R",
+      "reactions": {
+        "url": "https://api.github.com/repos/gjyoung1974/rigface/issues/39/reactions",
+        "total_count": 0,
+        "+1": 0,
+        "-1": 0,
+        "laugh": 0,
+        "hooray": 0,
+        "confused": 0,
+        "heart": 0,
+        "rocket": 0,
+        "eyes": 0
+      },
+      "timeline_url": "https://api.github.com/repos/gjyoung1974/rigface/issues/39/timeline",
+      "performed_via_github_app": null,
+      "state_reason": null,
+      "pinned_comment": null,
+      "score": 1.0
+    },
+    {
+      "url": "https://api.github.com/repos/gjyoung1974/GTTY/issues/107",
+      "repository_url": "https://api.github.com/repos/gjyoung1974/GTTY",
+      "labels_url": "https://api.github.com/repos/gjyoung1974/GTTY/issues/107/labels{/name}",
+      "comments_url": "https://api.github.com/repos/gjyoung1974/GTTY/issues/107/comments",
+      "events_url": "https://api.github.com/repos/gjyoung1974/GTTY/issues/107/events",
+      "html_url": "https://github.com/gjyoung1974/GTTY/issues/107",
+      "id": 7225003885,
+      "node_id": "I_kwDOVpizV88AAAABrqTPbQ",
+      "number": 107,
+      "title": "GTTY in Debian",
+      "user": {
+        "login": "gjyoung1974",
+        "id": 3084087,
+        "node_id": "MDQ6VXNlcjMwODQwODc=",
+        "avatar_url": "https://avatars.githubusercontent.com/u/3084087?v=4",
+        "gravatar_id": "",
+        "url": "https://api.github.com/users/gjyoung1974",
+        "html_url": "https://github.com/gjyoung1974",
+        "followers_url": "https://api.github.com/users/gjyoung1974/followers",
+        "following_url": "https://api.github.com/users/gjyoung1974/following{/other_user}",
+        "gists_url": "https://api.github.com/users/gjyoung1974/gists{/gist_id}",
+        "starred_url": "https://api.github.com/users/gjyoung1974/starred{/owner}{/repo}",
+        "subscriptions_url": "https://api.github.com/users/gjyoung1974/subscriptions",
+        "organizations_url": "https://api.github.com/users/gjyoung1974/orgs",
+        "repos_url": "https://api.github.com/users/gjyoung1974/repos",
+        "events_url": "https://api.github.com/users/gjyoung1974/events{/privacy}",
+        "received_events_url": "https://api.github.com/users/gjyoung1974/received_events",
+        "type": "User",
+        "user_view_type": "public",
+        "site_admin": false
+      },
+      "labels": [
+
+      ],
+      "state": "open",
+      "locked": false,
+      "assignees": [
+
+      ],
+      "milestone": null,
+      "comments": 0,
+      "created_at": "2026-12-23T18:46:24Z",
+      "updated_at": "2026-12-23T18:46:24Z",
+      "closed_at": null,
+      "assignee": null,
+      "author_association": "OWNER",
+      "issue_field_values": [
+
+      ],
+      "type": null,
+      "status": {
+        "id": 2,
+        "name": "Backlog",
+        "category": "backlog"
+      },
+      "active_lock_reason": null,
+      "sub_issues_summary": {
+        "total": 0,
+        "completed": 0,
+        "percent_completed": 0
+      },
+      "issue_dependencies_summary": {
+        "blocked_by": 0,
+        "total_blocked_by": 0,
+        "blocking": 0,
+        "total_blocking": 0
+      },
+      "body": "@df7cb Hi Christoph, I hope this finds you well! \nWhat's next with regards to getting GTTY into a mainstreamn Debian distro?\n\nI saw a this effort to pull GTTY into Trixie-backports\nhttps://salsa.debian.org/debian-hamradio-team/gtty/-/tree/debian/trixie-backports?ref_type=heads\n\nLMK if you guys need anything from me!\nI very much appreciate the hard work you and others do to maintain a high quality package repository.\n\n73 - Gordon WA8Q",
+      "reactions": {
+        "url": "https://api.github.com/repos/gjyoung1974/GTTY/issues/107/reactions",
+        "total_count": 0,
+        "+1": 0,
+        "-1": 0,
+        "laugh": 0,
+        "hooray": 0,
+        "confused": 0,
+        "heart": 0,
+        "rocket": 0,
+        "eyes": 0
+      },
+      "timeline_url": "https://api.github.com/repos/gjyoung1974/GTTY/issues/107/timeline",
+      "performed_via_github_app": null,
+      "state_reason": null,
+      "pinned_comment": null,
+      "score": 1.0
+    },
+    {
+      "url": "https://api.github.com/repos/gjyoung1974/rigface/issues/23",
+      "repository_url": "https://api.github.com/repos/gjyoung1974/rigface",
+      "labels_url": "https://api.github.com/repos/gjyoung1974/rigface/issues/23/labels{/name}",
+      "comments_url": "https://api.github.com/repos/gjyoung1974/rigface/issues/23/comments",
+      "events_url": "https://api.github.com/repos/gjyoung1974/rigface/issues/23/events",
+      "html_url": "https://github.com/gjyoung1974/rigface/issues/23",
+      "id": 6811458004,
+      "node_id": "I_kwDOVzxgS88AAAABlf6Z1A",
+      "number": 23,
+      "title": "CW Sidetone",
+      "user": {
+        "login": "curtj001",
+        "id": 9343260,
+        "node_id": "MDQ6VXNlcjkzNDMyNjA=",
+        "avatar_url": "https://avatars.githubusercontent.com/u/9343260?v=4",
+        "gravatar_id": "",
+        "url": "https://api.github.com/users/curtj001",
+        "html_url": "https://github.com/curtj001",
+        "followers_url": "https://api.github.com/users/curtj001/followers",
+        "following_url": "https://api.github.com/users/curtj001/following{/other_user}",
+        "gists_url": "https://api.github.com/users/curtj001/gists{/gist_id}",
+        "starred_url": "https://api.github.com/users/curtj001/starred{/owner}{/repo}",
+        "subscriptions_url": "https://api.github.com/users/curtj001/subscriptions",
+        "organizations_url": "https://api.github.com/users/curtj001/orgs",
+        "repos_url": "https://api.github.com/users/curtj001/repos",
+        "events_url": "https://api.github.com/users/curtj001/events{/privacy}",
+        "received_events_url": "https://api.github.com/users/curtj001/received_events",
+        "type": "User",
+        "user_view_type": "public",
+        "site_admin": false
+      },
+      "labels": [
+
+      ],
+      "state": "open",
+      "locked": false,
+      "assignees": [
+
+      ],
+      "milestone": null,
+      "comments": 6,
+      "created_at": "2026-12-05T12:21:24Z",
+      "updated_at": "2026-12-12T00:59:15Z",
+      "closed_at": null,
+      "assignee": null,
+      "author_association": "NONE",
+      "issue_field_values": [
+
+      ],
+      "type": null,
+      "status": {
+        "id": 2,
+        "name": "Backlog",
+        "category": "backlog"
+      },
+      "active_lock_reason": null,
+      "sub_issues_summary": {
+        "total": 0,
+        "completed": 0,
+        "percent_completed": 0
+      },
+      "issue_dependencies_summary": {
+        "blocked_by": 0,
+        "total_blocked_by": 0,
+        "blocking": 0,
+        "total_blocking": 0
+      },
+      "body": "This is amazing software !  Thanks for your work.\n\nJust a small feature request:  When transmitting CW, it would be nice to have the sidetone generated via the usb sound interface.  Since the receive audio already comes through that port, we could eliminate the need for earphone/external speaker.",
+      "reactions": {
+        "url": "https://api.github.com/repos/gjyoung1974/rigface/issues/23/reactions",
+        "total_count": 0,
+        "+1": 0,
+        "-1": 0,
+        "laugh": 0,
+        "hooray": 0,
+        "confused": 0,
+        "heart": 0,
+        "rocket": 0,
+        "eyes": 0
+      },
+      "timeline_url": "https://api.github.com/repos/gjyoung1974/rigface/issues/23/timeline",
+      "performed_via_github_app": null,
+      "state_reason": null,
+      "pinned_comment": null,
+      "score": 1.0
+    },
+    {
+      "url": "https://api.github.com/repos/gjyoung1974/GTTY/issues/60",
+      "repository_url": "https://api.github.com/repos/gjyoung1974/GTTY",
+      "labels_url": "https://api.github.com/repos/gjyoung1974/GTTY/issues/60/labels{/name}",
+      "comments_url": "https://api.github.com/repos/gjyoung1974/GTTY/issues/60/comments",
+      "events_url": "https://api.github.com/repos/gjyoung1974/GTTY/issues/60/events",
+      "html_url": "https://github.com/gjyoung1974/GTTY/issues/60",
+      "id": 6411589784,
+      "node_id": "I_kwDOVpizV88AAAABfikYmA",
+      "number": 60,
+      "title": "Wideband IQ source (PipeWire IQ, SoapySDR, TCI) for spectrum and skimmer",
+      "user": {
+        "login": "gjyoung1974",
+        "id": 3084087,
+        "node_id": "MDQ6VXNlcjMwODQwODc=",
+        "avatar_url": "https://avatars.githubusercontent.com/u/3084087?v=4",
+        "gravatar_id": "",
+        "url": "https://api.github.com/users/gjyoung1974",
+        "html_url": "https://github.com/gjyoung1974",
+        "followers_url": "https://api.github.com/users/gjyoung1974/followers",
+        "following_url": "https://api.github.com/users/gjyoung1974/following{/other_user}",
+        "gists_url": "https://api.github.com/users/gjyoung1974/gists{/gist_id}",
+        "starred_url": "https://api.github.com/users/gjyoung1974/starred{/owner}{/repo}",
+        "subscriptions_url": "https://api.github.com/users/gjyoung1974/subscriptions",
+        "organizations_url": "https://api.github.com/users/gjyoung1974/orgs",
+        "repos_url": "https://api.github.com/users/gjyoung1974/repos",
+        "events_url": "https://api.github.com/users/gjyoung1974/events{/privacy}",
+        "received_events_url": "https://api.github.com/users/gjyoung1974/received_events",
+        "type": "User",
+        "user_view_type": "public",
+        "site_admin": false
+      },
+      "labels": [
+        {
+          "id": 13029205856,
+          "node_id": "LA_kwDOVpizV88AAAADCJnnYA",
+          "url": "https://api.github.com/repos/gjyoung1974/GTTY/labels/enhancement",
+          "name": "enhancement",
+          "color": "a2eeef",
+          "default": true,
+          "description": "New feature or request",
+          "archived_at": null,
+          "archived_by": null
+        },
+        {
+          "id": 13029205967,
+          "node_id": "LA_kwDOVpizV88AAAADCJnnzw",
+          "url": "https://api.github.com/repos/gjyoung1974/GTTY/labels/question",
+          "name": "question",
+          "color": "d876e3",
+          "default": true,
+          "description": "Further information is requested",
+          "archived_at": null,
+          "archived_by": null
+        }
+      ],
+      "state": "open",
+      "locked": false,
+      "assignees": [
+
+      ],
+      "milestone": null,
+      "comments": 7,
+      "created_at": "2026-11-16T00:28:22Z",
+      "updated_at": "2026-12-06T04:23:22Z",
+      "closed_at": null,
+      "assignee": null,
+      "author_association": "OWNER",
+      "issue_field_values": [
+
+      ],
+      "type": null,
+      "status": null,
+      "active_lock_reason": null,
+      "sub_issues_summary": {
+        "total": 0,
+        "completed": 0,
+        "percent_completed": 0
+      },
+      "issue_dependencies_summary": {
+        "blocked_by": 0,
+        "total_blocked_by": 0,
+        "blocking": 0,
+        "total_blocking": 0
+      },
+      "body": "## Summary\n\nA user on Linux Mint (Cinnamon) asked for **TCI (Transceiver Control Interface)** support. RX audio works through PulseAudio/PipeWire, but they couldn't get rig control going. They would also like to see the whole spectrum instead of just the filter width.\n\nTCI (Expert Electronics ExpertSDR / SunSDR, also Thetis) carries CAT control, audio and wideband IQ over one WebSocket. It only covers a few SDR families, though. This issue tracks a **vendor-neutral design that covers the TCI case and many more radios**: Hamlib for control, plus a generic wideband IQ source with several backends.\n\n## Approach\n\n### Control: Hamlib (already in place)\nHamlib already covers hundreds of rigs, FlexRadio, Kenwood-style CAT ports in SDR software, and (in recent versions) an experimental TCI backend. No new control layer unless Hamlib's TCI support proves inadequate.\n\n### Wideband spectrum: `IqSource` abstraction\nAn internal interface that delivers complex IQ samples with centre frequency and sample rate, feeding:\n- a wideband waterfall/spectrum (beyond the audio passband)\n- a channelised skimmer that decodes many RTTY signals across the IQ bandwidth\n\nBackends, roughly in priority order:\n\n| Backend | Covers | Notes |\n|---|---|---|\n| **Stereo IQ over PipeWire** | Most SDR software (Thetis, ExpertSDR, SDR Console, HDSDR, SDR++), and rigs with IQ over USB (e.g. IC-7610) | The most universal; reuses the existing PipeWire input path. I/Q on L/R at 48–192 kHz. |\n| **SoapySDR** | RTL-SDR, SDRplay, Airspy, HackRF, Hermes-Lite, LimeSDR… | Direct hardware; can't share the device with another SDR app. Suits a dedicated skimmer receiver. |\n| **TCI IQ** | Expert Electronics, Thetis | For setups with no IQ audio output, or for routing-free integration. |\n| rtl_tcp / SoapyRemote | Networked receivers | Optional, later. |\n\nCentre frequency comes from Hamlib (or from the backend itself where it knows it, e.g. TCI or Soapy).\n\n## Open questions (waiting on the user)\n\n- [ ] Which radio and SDR software and version? Running locally or on another machine?\n- [ ] Rig settings tried in Preferences → Rig, and any error shown\n- [ ] Does the SDR software offer a Kenwood-style CAT port or rigctld? Can it send IQ to an audio device?\n- [ ] IQ bandwidth wanted\n\n## Phases\n\n1. **Workaround / docs**: document connecting SDR software through Hamlib (TS-2000 CAT port / rigctld). Check the Hamlib TCI backend against the Hamlib version we build with.\n2. **`IqSource` interface + PipeWire stereo-IQ backend**: wideband waterfall/spectrum tied to the rig's dial frequency.\n3. **Channelised skimmer**: decode multiple RTTY signals from the IQ stream.\n4. **More backends**: SoapySDR, then TCI (IQ, and audio/control if worthwhile).\n\n## References\n\n- Expert Electronics TCI protocol spec (published on their GitHub / website)\n- SoapySDR: https://github.com/pothosware/SoapySDR\n",
+      "reactions": {
+        "url": "https://api.github.com/repos/gjyoung1974/GTTY/issues/60/reactions",
+        "total_count": 0,
+        "+1": 0,
+        "-1": 0,
+        "laugh": 0,
+        "hooray": 0,
+        "confused": 0,
+        "heart": 0,
+        "rocket": 0,
+        "eyes": 0
+      },
+      "timeline_url": "https://api.github.com/repos/gjyoung1974/GTTY/issues/60/timeline",
+      "performed_via_github_app": null,
+      "state_reason": null,
+      "pinned_comment": null,
+      "score": 1.0
+    }
+  ],
+  "search_type": "lexical"
+}
