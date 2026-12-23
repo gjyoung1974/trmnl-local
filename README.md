@@ -1,4 +1,4 @@
-# trmnl-term
+# TRMNL Local
 
 Firmware that turns a **TRMNL OG** (ESP32-C3, 7.5" 800x480 e-paper) into a display for
 a server on your local network: it joins your Wi-Fi, fetches a URL every 30 seconds and
