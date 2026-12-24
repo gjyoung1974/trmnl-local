@@ -3,6 +3,8 @@
 #include <stdio.h>
 #include <string.h>
 
+jscan_t jscan_shared;
+
 void jscan_init(jscan_t *j, jscan_fn fn, void *ctx) {
   memset(j, 0, sizeof(*j));
   j->fn = fn;

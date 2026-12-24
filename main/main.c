@@ -10,6 +10,11 @@
 //   prop.kc2g.com (muf.c, map.c).
 // - space weather: solar flux, K index and forecast, NOAA's storm scales,
 //   from services.swpc.noaa.gov (space.c).
+// - Hacker News: the front page (hn.c).
+// - xkcd: the latest comic, decoded and scaled on the device (xkcd.c, png.c).
+// - sun and moon: rising, setting and the moon's phase, worked out here
+//   (sky.c); satellite passes, from orbits fetched twice a day (sat.c,
+//   orbit.c); the aurora forecast on a map (aurora.c).
 //   These screens take turns, one per update, if several are switched on.
 // - a page: every few seconds it fetches a URL from a server on the local
 //   network and shows the response.
@@ -25,6 +30,7 @@
 // menu on the USB serial port (console.c).
 #include <stdarg.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "board.h"
@@ -33,10 +39,15 @@
 #include "epd.h"
 #include "esp_log.h"
 #include "esp_sleep.h"
+#include "aurora.h"
 #include "github.h"
+#include "hn.h"
 #include "httpdate.h"
 #include "muf.h"
+#include "sat.h"
+#include "sky.h"
 #include "space.h"
+#include "xkcd.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "net.h"
@@ -70,7 +81,17 @@ static char incoming[8192];
 static RTC_DATA_ATTR bool have_page; // something other than a message is on screen
 static RTC_DATA_ATTR int failures;   // requests that failed in a row
 static RTC_DATA_ATTR int turn;       // counts updates, for screens that take turns
+static RTC_DATA_ATTR time_t not_before[SHOW_COUNT]; // when each screen may be shown again
+static RTC_DATA_ATTR int comic_shown, comic_times;  // the last xkcd comic shown, and how often
+static RTC_DATA_ATTR int zone_offset_s;             // local time is UTC plus this,
+static RTC_DATA_ATTR time_t zone_asked;             // as open-meteo said then (0: never)
+static RTC_DATA_ATTR sat_passes_t passes;           // the satellite passes worked out last
 static bool woke_from_sleep;
+
+// What fetch returns for a screen that has nothing new to show: the next
+// screen gets the turn.
+#define NOTHING_NEW (-2)
+#define COMIC_TIMES 3 // a comic is shown this often, then no more until the next
 
 // Puts the frame drawn into `next` on the panel. Does nothing if that changes
 // no pixel. `flash` asks for a flashing redraw.
@@ -126,6 +147,11 @@ static const char *source(show_t screen) {
          : screen == SHOW_GITHUB ? "issues and repositories from api.github.com"
          : screen == SHOW_MUF    ? "the MUF map from prop.kc2g.com"
          : screen == SHOW_SPACE  ? "space weather from services.swpc.noaa.gov"
+         : screen == SHOW_HN     ? "Hacker News from hn.algolia.com"
+         : screen == SHOW_XKCD   ? "the comic from xkcd.com"
+         : screen == SHOW_SKY    ? "the time, for the sun and the moon"
+         : screen == SHOW_SATS   ? "satellite orbits from celestrak.org"
+         : screen == SHOW_AURORA ? "the aurora forecast from services.swpc.noaa.gov"
                                  : settings.page_url;
 }
 
@@ -201,11 +227,161 @@ static bool fetch_space(char *err, size_t err_size) {
   return true;
 }
 
+static void hn_sink(void *ctx, const char *data, size_t len) {
+  (void)ctx;
+  hn_feed(data, len);
+}
+
+static bool fetch_hn(char *err, size_t err_size) {
+  char date[NET_DATE_SIZE] = "";
+  hn_begin();
+  if (!net_fetch(HN_URL, hn_sink, NULL, date, err, err_size) || !hn_end(err, err_size)) return false;
+  hn_draw(http_date(date), next);
+  return true;
+}
+
+static void xkcd_sink(void *ctx, const char *data, size_t len) {
+  (void)ctx;
+  xkcd_feed(data, len);
+}
+
+static int xkcd_read(void *ctx, uint8_t *buf, size_t cap) {
+  (void)ctx;
+  return net_read((char *)buf, cap);
+}
+
+// The comic's picture is decoded as it arrives, which takes some 40 kB of
+// working memory. There is no such memory to spare, so the decoder borrows
+// the frame that holds what the panel shows. That is safe because the update
+// that follows (present(true)) is a flashing one, which does not go by that
+// frame, and puts a true one in its place. If the picture cannot be shown,
+// the screen is the comic in words.
+//
+// A comic is shown COMIC_TIMES times, then its turn goes to the next screen
+// until there is a new one (NOTHING_NEW).
+static int fetch_xkcd(char *err, size_t err_size) {
+  xkcd_begin();
+  if (!net_fetch(XKCD_URL, xkcd_sink, NULL, NULL, err, err_size) || !xkcd_end(err, err_size)) return -1;
+  if (xkcd_number() != comic_shown) {
+    comic_shown = xkcd_number();
+    comic_times = 0;
+  }
+  if (comic_times >= COMIC_TIMES) return NOTHING_NEW;
+  comic_times++;
+  bool open = net_open(xkcd_picture_url(), NULL, err, err_size);
+  if (!open) ESP_LOGW(TAG, "%s: %s", xkcd_picture_url(), err);
+  if (!xkcd_draw(open ? xkcd_read : NULL, NULL, next, shown, TERM_FB_SIZE, err, err_size) && open) {
+    ESP_LOGW(TAG, "%s: %s", xkcd_picture_url(), err);
+  }
+  net_close();
+  shown[0] = (uint8_t)~next[0]; // whatever the decoder left there: not the same picture
+  return 0;
+}
+
+// The time, which the sun, the moon and the satellites go by. It comes from
+// NTP once the Wi-Fi is up, and the clock keeps it through sleep.
+static bool need_time(char *err, size_t err_size) {
+  if (net_time_known()) return true;
+  if (net_wait_online(WIFI_WAIT_MS)) {
+    for (int i = 0; i < 100 && !net_time_known(); i++) vTaskDelay(pdMS_TO_TICKS(100));
+  }
+  if (!net_time_known()) snprintf(err, err_size, "the time is not known yet (no answer from %.40s)", settings.ntp_server);
+  return net_time_known();
+}
+
+// Local time at the place in the settings: open-meteo knows its offset from
+// UTC, summer time and all. Asked a few times a day (in plain http: small and
+// quick). Returns the name of the time that *offset_s gives: "" for local
+// time, "UTC" if the offset could not be had.
+static const char *local_time(int *offset_s) {
+  time_t now = time(NULL);
+  if (!zone_asked || now < zone_asked || now - zone_asked > 6 * 3600) {
+    char url[160], err[64];
+    snprintf(url, sizeof(url),
+             "http://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f&timezone=auto&daily=sunrise&forecast_days=1",
+             settings.latitude, settings.longitude);
+    int len = net_wait_online(WIFI_WAIT_MS) ? net_get(url, incoming, sizeof(incoming) - 1, err, sizeof(err)) : -1;
+    const char *field = NULL;
+    if (len > 0) {
+      incoming[len] = '\0';
+      field = strstr(incoming, "\"utc_offset_seconds\":");
+    }
+    if (field) {
+      zone_offset_s = atoi(field + 21);
+      zone_asked = now;
+    } else {
+      ESP_LOGW(TAG, "no local time from open-meteo%s", zone_asked ? ": keeping the old offset" : "");
+    }
+  }
+  *offset_s = zone_asked ? zone_offset_s : 0;
+  return zone_asked ? "" : "UTC";
+}
+
+static bool fetch_sky(char *err, size_t err_size) {
+  if (!need_time(err, err_size)) return false;
+  int offset_s;
+  const char *zone = local_time(&offset_s);
+  sky_draw(time(NULL), offset_s, zone, settings.place, settings.latitude, settings.longitude, next);
+  return true;
+}
+
+// Working out a satellite's passes takes a second or so of arithmetic: a
+// pause after each piece lets the rest of the system have its turn.
+static void sat_sink(void *ctx, const char *data, size_t len) {
+  (void)ctx;
+  sat_feed(data, len);
+  vTaskDelay(1);
+}
+
+// The passes are worked out when the list kept is used up or half a day old:
+// other showings need no network.
+static bool fetch_sats(char *err, size_t err_size) {
+  if (!need_time(err, err_size)) return false;
+  if (!sat_fresh(&passes, settings.satellites, settings.latitude, settings.longitude, time(NULL))) {
+    if (!net_wait_online(WIFI_WAIT_MS)) {
+      snprintf(err, err_size, "not connected to Wi-Fi \"%s\"", settings.wifi_ssid);
+      return false;
+    }
+    sat_begin(&passes, settings.satellites, settings.latitude, settings.longitude, time(NULL));
+    if (!net_fetch(SAT_URL, sat_sink, NULL, NULL, err, err_size) || !sat_end(err, err_size)) {
+      passes.made = 0;
+      return false;
+    }
+  }
+  int offset_s;
+  const char *zone = local_time(&offset_s);
+  sat_draw(&passes, time(NULL), offset_s, zone, settings.place, next);
+  return true;
+}
+
+static void aurora_sink(void *ctx, const char *data, size_t len) {
+  static unsigned pieces;
+  (void)ctx;
+  aurora_feed(data, len);
+  if (++pieces % 64 == 0) vTaskDelay(1); // a megabyte to read: the same, now and then
+}
+
+// The forecast is a grid of 22 kB, kept while the megabyte of the answer
+// goes by: in the frame that holds what the panel shows, as the comic's
+// decoder is. If it fails the frame is lost all the same, and the next
+// update of the panel must not go by it.
+static bool fetch_aurora(char *err, size_t err_size) {
+  aurora_begin(settings.latitude, settings.longitude, shown);
+  bool ok = net_fetch(AURORA_URL, aurora_sink, NULL, NULL, err, err_size) && aurora_end(settings.place, next, err, err_size);
+  if (ok) shown[0] = (uint8_t)~next[0];
+  else panel_in_sync = false;
+  return ok;
+}
+
 // Fetches what a screen shows, into `incoming` if it fits there, and draws
 // the screens that are drawn into `next`, ready to present. Returns a length
-// (0 for the screens read as they arrive), or -1 with a short reason in err.
+// (0 for the screens read as they arrive), -1 with a short reason in err, or
+// NOTHING_NEW.
 static int fetch(show_t screen, char *err, size_t err_size) {
   static char url[1536];
+  // These two see to the network themselves: they mostly do without.
+  if (screen == SHOW_SKY) return fetch_sky(err, err_size) ? 0 : -1;
+  if (screen == SHOW_SATS) return fetch_sats(err, err_size) ? 0 : -1;
   if (!net_wait_online(WIFI_WAIT_MS)) {
     snprintf(err, err_size, "not connected to Wi-Fi \"%s\"", settings.wifi_ssid);
     return -1;
@@ -214,6 +390,9 @@ static int fetch(show_t screen, char *err, size_t err_size) {
   if (screen == SHOW_GITHUB) return fetch_github(url, sizeof(url), err, err_size) ? 0 : -1;
   if (screen == SHOW_MUF) return fetch_muf(err, err_size) ? 0 : -1;
   if (screen == SHOW_SPACE) return fetch_space(err, err_size) ? 0 : -1;
+  if (screen == SHOW_HN) return fetch_hn(err, err_size) ? 0 : -1;
+  if (screen == SHOW_XKCD) return fetch_xkcd(err, err_size);
+  if (screen == SHOW_AURORA) return fetch_aurora(err, err_size) ? 0 : -1;
 
   int url_len = screen == SHOW_WSPR
                     ? wspr_url(url, sizeof(url), settings.callsign)
@@ -243,6 +422,19 @@ static void deep_sleep(int seconds) {
   esp_deep_sleep_start();
 }
 
+// Whether a screen may be shown now, by how often it is set to show.
+static bool due(show_t screen) {
+  time_t now = time(NULL), from = not_before[screen];
+  // A time far ahead is from before the clock was set, or after: no bar.
+  return now >= from || from - now > 8 * 86400;
+}
+
+// Bars a screen for some minutes (a little less, so that a turn that comes
+// round right on time counts).
+static void put_off(show_t screen, int minutes) {
+  not_before[screen] = minutes > 0 ? time(NULL) + minutes * 60 - 45 : 0;
+}
+
 void app_main(void) {
   esp_sleep_wakeup_cause_t cause = esp_sleep_get_wakeup_cause();
   woke_from_sleep = cause == ESP_SLEEP_WAKEUP_TIMER || cause == ESP_SLEEP_WAKEUP_GPIO;
@@ -256,6 +448,10 @@ void app_main(void) {
     have_page = false;
     failures = 0;
     turn = 0;
+    memset(not_before, 0, sizeof(not_before));
+    comic_shown = comic_times = 0;
+    zone_asked = 0;
+    passes.made = 0;
     showf("Joining Wi-Fi \"%s\"...\n\nTo change the settings, connect a computer to the USB port, open a terminal\n"
           "on it and press Enter.%s\n",
           settings.wifi_ssid, settings.sleep ? " If the device sleeps, press its button first." : "");
@@ -266,13 +462,18 @@ void app_main(void) {
   // error replaces it.
   bool page = settings.page;
   // The screens that take turns; the forecast if none is switched on.
-  show_t screens[5];
+  show_t screens[SHOW_COUNT];
   int screen_count = 0;
   if (settings.weather) screens[screen_count++] = SHOW_WEATHER;
   if (settings.wspr) screens[screen_count++] = SHOW_WSPR;
   if (settings.github) screens[screen_count++] = SHOW_GITHUB;
   if (settings.muf) screens[screen_count++] = SHOW_MUF;
   if (settings.space) screens[screen_count++] = SHOW_SPACE;
+  if (settings.aurora) screens[screen_count++] = SHOW_AURORA;
+  if (settings.sats) screens[screen_count++] = SHOW_SATS;
+  if (settings.sky) screens[screen_count++] = SHOW_SKY;
+  if (settings.hn) screens[screen_count++] = SHOW_HN;
+  if (settings.xkcd) screens[screen_count++] = SHOW_XKCD;
   if (screen_count == 0) screens[screen_count++] = SHOW_WEATHER;
   int interval_s = page ? settings.poll_s : settings.refresh_min * 60;
   int retry_s = page ? settings.poll_s : 60;
@@ -287,10 +488,21 @@ void app_main(void) {
   }
 
   for (;;) {
-    show_t screen = page ? SHOW_PAGE : screens[turn++ % screen_count];
+    // The next screen in turn that is due: some are set to show less often
+    // than at every turn, and one may have nothing new.
+    show_t screen = SHOW_PAGE;
     char err[96];
-    int len = fetch(screen, err, sizeof(err));
-    if (len >= 0) {
+    int len = page ? fetch(screen, err, sizeof(err)) : NOTHING_NEW;
+    for (int tried = 0; !page && tried < screen_count && len == NOTHING_NEW; tried++) {
+      screen = screens[turn++ % screen_count];
+      if (!due(screen)) continue;
+      len = fetch(screen, err, sizeof(err));
+      if (len == NOTHING_NEW) put_off(screen, 60); // not worth asking again at every turn
+    }
+    if (len == NOTHING_NEW) {
+      ESP_LOGI(TAG, "no screen is due: the panel stays as it is");
+    } else if (len >= 0) {
+      if (!page) put_off(screen, settings.every_min[screen]);
       if (page) show(incoming, len);
       else present(true); // fetch drew it
       have_page = true;
@@ -303,7 +515,7 @@ void app_main(void) {
       }
     }
 
-    int wait_s = len >= 0 ? interval_s : retry_s;
+    int wait_s = len >= 0 || len == NOTHING_NEW ? interval_s : retry_s;
     // A computer on the USB port keeps the device awake, for the settings
     // menu, the log and flashing. (A charger does not: it is no USB host.)
     if (sleepy && !usb_serial_jtag_is_connected()) deep_sleep(wait_s);

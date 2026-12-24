@@ -119,7 +119,13 @@ static const gfx_glyph_t *find(const gfx_font_t *font, uint32_t code) {
       high = mid - 1;
     }
   }
-  return code == '?' ? NULL : find(font, '?');
+  // Typographic punctuation the fonts lack, as its plain relative.
+  uint32_t plain = code == 0x2018 || code == 0x2019   ? '\''
+                   : code == 0x201c || code == 0x201d ? '"'
+                   : code >= 0x2010 && code <= 0x2015 ? '-'
+                   : code == 0x2026                   ? 0xb7 // an ellipsis: a middle dot
+                                                      : '?';
+  return code == '?' ? NULL : find(font, plain);
 }
 
 int gfx_text_width(const gfx_font_t *font, const char *text) {

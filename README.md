@@ -190,12 +190,118 @@ That is seven small answers, each over its own https connection, so this screen 
 the device awake longer than the others (some ten seconds more). Only the K index has
 to arrive: where another answer fails, the screen shows `--`.
 
+### Hacker News
+
+```c
+#define SCREEN_HN           1
+```
+
+In the settings menu: `h` switches the screen on.
+
+The screen lists the ten stories at the top of the front page of
+[news.ycombinator.com](https://news.ycombinator.com/): title, points, comments, site
+and age. It asks the search API that Algolia runs for Hacker News, which gives the
+whole page in one answer (the official API needs a request per story).
+
+### xkcd
+
+```c
+#define SCREEN_XKCD         1
+```
+
+In the settings menu: `k` switches the screen on.
+
+The screen is the latest [xkcd](https://xkcd.com/) comic (a new one comes three times
+a week) with its number, title, date and title text. The picture is shown twice or
+three times its size if that fits, and is scaled down to fit otherwise; the title text
+goes under it or beside it, whichever leaves the picture larger. Tall comics get small
+on a screen this shape, and colours and greys become black or white.
+
+The picture is a PNG of 20 to 200 kB, far more than the memory to spare, so
+`main/png.c` decodes it as it arrives and `main/xkcd.c` scales each row on to the
+screen. Decoding still needs some 40 kB of working memory, which the device does not
+have free: it borrows the copy it keeps of what the panel shows, which the flashing
+update that follows does not need. A comic
+that is not a PNG (a few are JPEGs), is interlaced or is far too large is shown in
+words: its title and title text.
+
+### Aurora forecast
+
+```c
+#define SCREEN_AURORA       1
+```
+
+In the settings menu: `a` switches the screen on.
+
+The screen is NOAA's forecast of where the aurora is likely within the hour (the OVATION
+model, from the [Space Weather Prediction Center](https://www.swpc.noaa.gov/)) on a map
+of the top of the world, with the place of the weather forecast marked and its own
+meridian pointing down, and the chance of aurora overhead there as a large number. For
+a place in the south it is the map of the bottom of the world (without Antarctica's
+coast, which the map data leaves out).
+
+The answer is nearly a megabyte, which keeps the device awake some seconds longer than
+the other screens, so by default this one is shown at most once an hour (see below).
+
+### Satellite passes
+
+```c
+#define SCREEN_SATS         1
+#define SATELLITES          "25544, 27607, 43017, 44909, 7530"
+```
+
+In the settings menu: `t` switches the screen on, `l` sets the satellites.
+
+The screen lists the next passes of up to eight satellites over the place of the weather
+forecast: when each rises, how high it gets, when it sets and from where to where it
+goes; passes that reach 30 degrees are in bold. The next pass is drawn on a chart of the
+sky (north at the top, east at the left, as when looking up). Passes that stay under 10
+degrees are left out.
+
+The satellites are given by catalogue number, as on [CelesTrak](https://celestrak.org/),
+whose list of amateur radio satellites the orbits come from: the ones above are the
+space station, SO-50, AO-91, RS-44 and AO-7. Only satellites on that list are found, and
+only those in low orbits (under 225 minutes a round). The orbits are worked out on the
+device with the standard SGP4 model (`main/orbit.c`), and the list of passes is kept
+through sleep: the orbits are fetched again when it is used up or half a day old, so
+most showings need no network.
+
+### Sun and moon
+
+```c
+#define SCREEN_SKY          1
+```
+
+In the settings menu: `o` switches the screen on.
+
+The screen shows sunrise and sunset, the length of the day and how it changed since
+yesterday, first light and dark (civil twilight), the sun's height through the day as a
+curve with the sun on it, and the moon: its phase as a picture, its rising and setting
+and the next new and full moon. It is all worked out on the device (`main/sky.c`): the
+sun's times are right to a few seconds, the moon's to a few minutes.
+
+Times on this screen and on the satellite passes are local time at the place of the
+forecast: the offset from UTC comes from open-meteo, asked a few times a day. Until it
+is known the times are UTC, and say so.
+
 ### Screens in turn
 
-With more than one of `SCREEN_WEATHER`, `SCREEN_WSPR`, `SCREEN_GITHUB`, `SCREEN_MUF` and
-`SCREEN_SPACE` on (`w`, `r`, `g`, `m` and `p` in the menu), each update shows the next one, so at 15 minutes each of five
-screens comes round every 75 minutes. A press of the button moves on to the next
-screen right away when the device sleeps between updates.
+Each update shows the next of the screens that are on, so at 15 minutes each of ten
+screens comes round every two and a half hours. A press of the button moves on to the
+next screen right away when the device sleeps between updates. Three things shorten
+the round:
+
+- Updates can come as often as every 2 minutes (`6` in the menu,
+  `WEATHER_REFRESH_MIN`). On battery every update costs a wake-up, so short intervals
+  are for USB power.
+- A screen can be set to show less often than at every turn (`i` in the menu, or for
+  example `#define SCREEN_SPACE_EVERY_MIN 60`): when its turn comes too soon it is
+  passed over, and the next screen is shown in its place. The aurora forecast starts
+  at 60 minutes, the others at 0 (every turn).
+- The xkcd comic is shown three times, then passed over until there is a new one. It
+  asks for the latest comic at most once an hour meanwhile.
+
+If no screen is due, the panel stays as it is until the next update.
 
 ### Battery
 
@@ -331,6 +437,13 @@ main/wspr.c           WSPR query and map screen layout (portable C)
 main/github.c         GitHub requests and screen layout (portable C)
 main/muf.c            MUF map: contours from prop.kc2g.com, night side (portable C)
 main/space.c          space weather from NOAA SWPC: requests and screen layout (portable C)
+main/hn.c             Hacker News front page (portable C)
+main/xkcd.c           xkcd comic: layout and scaling (portable C)
+main/png.c            PNG decoder for pictures larger than memory (portable C)
+main/aurora.c         aurora forecast on a polar map (portable C)
+main/sat.c            satellite passes: search and screen layout (portable C)
+main/orbit.c          SGP4 orbit model and look angles (portable C)
+main/sky.c            sun and moon: positions, risings, screen layout (portable C)
 main/httpdate.c       HTTP and ISO dates to seconds (portable C)
 main/jscan.c          JSON reader for answers larger than memory (portable C)
 main/map.c            map drawing: view fitting, coastlines, great-circle paths
@@ -347,7 +460,8 @@ tools/weather.py      weather forecast server (text); --config prints config.h l
 tools/mkassets.py     makes main/assets.c from DejaVu Sans and tools/weathericons.ttf
 tools/mkmap.py        makes main/mapdata.c from Natural Earth data
 stats.sh              the status page `make serve` serves
-test/                 host tests for term.c, gfx.c, wspr.c, map.c, github.c, muf.c, space.c, jscan.c,
+test/                 host tests for term.c, gfx.c, wspr.c, map.c, github.c, muf.c, space.c, hn.c, xkcd.c, png.c, sky.c, sat.c, orbit.c,
+                      aurora.c, jscan.c,
                       weather.c and menu.c (`test/out/test_menu try`
                       runs the menu on your terminal); `make test` also writes
                       test/out/screen.pbm and test/out/weather.pbm

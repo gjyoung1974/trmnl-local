@@ -57,7 +57,7 @@ static struct {
 } d;
 
 static space_request_t current;
-static jscan_t scan;
+#define scan jscan_shared // one answer is read at a time
 static kp_t entry;       // the K value being read
 static char line[160];   // of a text answer
 static size_t line_len;

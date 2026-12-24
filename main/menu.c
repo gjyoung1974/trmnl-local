@@ -1,6 +1,7 @@
 #include "menu.h"
 
 #include <stdarg.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -20,6 +21,42 @@ static bool ask(const menu_io_t *io, char *buf, size_t cap, const char *prompt) 
   return io->read_line(buf, cap) > 0;
 }
 
+// The screens that take turns, and the keys that switch them on and off.
+static const struct {
+  char key;
+  const char *name;
+  show_t show;
+  size_t on; // where in settings_t
+} screens[] = {
+    {'w', "Weather forecast", SHOW_WEATHER, offsetof(settings_t, weather)},
+    {'r', "WSPR map", SHOW_WSPR, offsetof(settings_t, wspr)},
+    {'g', "GitHub", SHOW_GITHUB, offsetof(settings_t, github)},
+    {'m', "MUF map", SHOW_MUF, offsetof(settings_t, muf)},
+    {'p', "Space weather", SHOW_SPACE, offsetof(settings_t, space)},
+    {'a', "Aurora forecast", SHOW_AURORA, offsetof(settings_t, aurora)},
+    {'t', "Satellite passes", SHOW_SATS, offsetof(settings_t, sats)},
+    {'o', "Sun and moon", SHOW_SKY, offsetof(settings_t, sky)},
+    {'h', "Hacker News", SHOW_HN, offsetof(settings_t, hn)},
+    {'k', "xkcd comic", SHOW_XKCD, offsetof(settings_t, xkcd)},
+};
+
+static bool *is_on(const settings_t *s, size_t screen) { return (bool *)((char *)s + screens[screen].on); }
+
+static bool anything_on(const settings_t *s) {
+  bool any = s->page;
+  for (size_t i = 0; i < sizeof(screens) / sizeof(screens[0]); i++) any = any || *is_on(s, i);
+  return any;
+}
+
+// Which screen a key is for, or -1.
+static int screen_of(char key) {
+  if (key >= 'A' && key <= 'Z') key += 32;
+  for (size_t i = 0; i < sizeof(screens) / sizeof(screens[0]); i++) {
+    if (screens[i].key == key) return (int)i;
+  }
+  return -1;
+}
+
 static void draw(const menu_io_t *io, const settings_t *s, bool changed, const char *message) {
   char status[200] = "";
   if (io->status) io->status(status, sizeof(status));
@@ -30,12 +67,16 @@ static void draw(const menu_io_t *io, const settings_t *s, bool changed, const c
   say(io, "  2  Wi-Fi password       %s\n", s->wifi_password[0] ? "(set, hidden)" : "(none)");
   const char *off = s->page ? "off (a page is shown instead)" : "off";
   say(io, "\nScreens, shown in turn%s\n", s->page ? " (not shown)" : "");
-  say(io, "  w  Weather forecast     %s\n", s->weather ? "on" : off);
-  say(io, "  r  WSPR map             %s\n", s->wspr ? "on" : off);
-  say(io, "  g  GitHub               %s\n", s->github ? "on" : off);
-  say(io, "  m  MUF map              %s\n", s->muf ? "on" : off);
-  say(io, "  p  Space weather        %s\n", s->space ? "on" : off);
+  for (size_t i = 0; i < sizeof(screens) / sizeof(screens[0]); i++) {
+    char state[64];
+    int every = s->every_min[screens[i].show];
+    if (!*is_on(s, i)) snprintf(state, sizeof(state), "%s", off);
+    else if (every > 0) snprintf(state, sizeof(state), "on, at most every %d min", every);
+    else snprintf(state, sizeof(state), "on");
+    say(io, "  %c  %-20s %s\n", screens[i].key, screens[i].name, state);
+  }
   say(io, "  6  Update every         %d min\n", s->refresh_min);
+  say(io, "  i  Show a screen less often than at every turn\n");
   say(io, "  3  Show a page from a server instead   %s\n", s->page ? "yes" : "no");
   say(io, "\nWeather forecast\n");
   say(io, "  4  Place                %s (%.4f, %.4f)\n", s->place, s->latitude, s->longitude);
@@ -43,6 +84,8 @@ static void draw(const menu_io_t *io, const settings_t *s, bool changed, const c
       s->imperial ? "Fahrenheit, mph, miles, 12-hour clock" : "Celsius, km/h, km, 24-hour clock");
   say(io, "\nWSPR map\n");
   say(io, "  c  Call sign            %s\n", s->callsign[0] ? s->callsign : "(none)");
+  say(io, "\nSatellite passes\n");
+  say(io, "  l  Satellites           %s\n", s->satellites[0] ? s->satellites : "(none)");
   say(io, "\nGitHub\n");
   say(io, "  u  User                 %s\n", s->github_user[0] ? s->github_user : "(none)");
   say(io, "\nPage from a server\n");
@@ -123,7 +166,47 @@ menu_result_t menu_run(const menu_io_t *io, settings_t *s) {
     message[0] = '\0';
     if (io->read_line(line, sizeof(line)) < 0) return MENU_QUIT;
 
+    int toggled = line[1] == '\0' ? screen_of(line[0]) : -1;
+    if (toggled >= 0) {
+      *is_on(&edit, (size_t)toggled) = !*is_on(&edit, (size_t)toggled);
+      continue;
+    }
     switch (line[0]) {
+    case 'i':
+    case 'I': {
+      char which[8];
+      if (!ask(io, which, sizeof(which), "Which screen? Its letter:")) break;
+      int screen = which[1] == '\0' ? screen_of(which[0]) : -1;
+      if (screen < 0) {
+        snprintf(message, sizeof(message), "No screen has the letter %.6s", which);
+        break;
+      }
+      char prompt[160];
+      snprintf(prompt, sizeof(prompt), "Show \"%s\" at most every how many minutes?\n(0: whenever its turn comes; up to 10080, a week)",
+               screens[screen].name);
+      set_number(io, prompt, &edit.every_min[screens[screen].show], 0, 10080, message, sizeof(message));
+      break;
+    }
+    case 'l':
+    case 'L': {
+      char old[sizeof(edit.satellites)];
+      strcpy(old, edit.satellites);
+      set_text(io, "Satellites to watch for, by catalogue number (see celestrak.org), up to 8,\nsuch as \"25544, 27607\" for the space station and SO-50:",
+               edit.satellites, sizeof(edit.satellites), message, sizeof(message));
+      int count = 0;
+      for (const char *c = edit.satellites; *c; c++) {
+        if (*c >= '0' && *c <= '9') {
+          if (c == edit.satellites || c[-1] < '0' || c[-1] > '9') count++;
+        } else if (*c != ' ' && *c != ',') {
+          count = 99;
+        }
+      }
+      if (count > 8) {
+        snprintf(message, sizeof(message), "Up to 8 numbers, with commas or spaces between them.");
+        strcpy(edit.satellites, old);
+      }
+      break;
+    }
     case '1':
       set_text(io, "Wi-Fi network name (2.4 GHz):", edit.wifi_ssid, sizeof(edit.wifi_ssid), message, sizeof(message));
       break;
@@ -133,26 +216,6 @@ menu_result_t menu_run(const menu_io_t *io, settings_t *s) {
       break;
     case '3':
       edit.page = !edit.page;
-      break;
-    case 'w':
-    case 'W':
-      edit.weather = !edit.weather;
-      break;
-    case 'r':
-    case 'R':
-      edit.wspr = !edit.wspr;
-      break;
-    case 'g':
-    case 'G':
-      edit.github = !edit.github;
-      break;
-    case 'm':
-    case 'M':
-      edit.muf = !edit.muf;
-      break;
-    case 'p':
-    case 'P':
-      edit.space = !edit.space;
       break;
     case 'u':
     case 'U': {
@@ -192,7 +255,7 @@ menu_result_t menu_run(const menu_io_t *io, settings_t *s) {
       edit.imperial = !edit.imperial;
       break;
     case '6':
-      set_number(io, "Minutes between updates (5 to 1440):", &edit.refresh_min, 5, 1440, message, sizeof(message));
+      set_number(io, "Minutes between updates (2 to 1440):", &edit.refresh_min, 2, 1440, message, sizeof(message));
       break;
     case '7':
       edit.sleep = !edit.sleep;
@@ -217,8 +280,8 @@ menu_result_t menu_run(const menu_io_t *io, settings_t *s) {
       break;
     case 's':
     case 'S':
-      if (!edit.page && !edit.weather && !edit.wspr && !edit.github && !edit.muf && !edit.space) {
-        snprintf(message, sizeof(message), "Nothing to show: switch a screen on (w, r, g, m, p) or the page (3).");
+      if (!anything_on(&edit)) {
+        snprintf(message, sizeof(message), "Nothing to show: switch a screen on (its letter) or the page (3).");
         break;
       }
       *s = edit;

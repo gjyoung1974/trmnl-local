@@ -94,8 +94,11 @@ static esp_err_t on_http_event(esp_http_client_event_t *event) {
   return ESP_OK;
 }
 
-bool net_fetch(const char *url, net_sink_t sink, void *ctx, char *date, char *err, size_t err_size) {
+static esp_http_client_handle_t pulled; // the response net_read reads from
+
+bool net_open(const char *url, char *date, char *err, size_t err_size) {
   if (date) date[0] = '\0';
+  net_close();
   esp_http_client_config_t cfg = {
     .url = url,
     .timeout_ms = HTTP_TIMEOUT_MS,
@@ -107,30 +110,46 @@ bool net_fetch(const char *url, net_sink_t sink, void *ctx, char *date, char *er
     .event_handler = on_http_event,
     .user_data = date,
   };
-  esp_http_client_handle_t client = esp_http_client_init(&cfg);
-  if (!client) {
+  pulled = esp_http_client_init(&cfg);
+  if (!pulled) {
     snprintf(err, err_size, "bad URL");
     return false;
   }
-
-  bool ok = false;
-  esp_err_t e = esp_http_client_open(client, 0);
+  esp_err_t e = esp_http_client_open(pulled, 0);
   if (e != ESP_OK) {
     snprintf(err, err_size, "cannot connect (%s)", esp_err_to_name(e));
-  } else if (esp_http_client_fetch_headers(client) < 0) {
+  } else if (esp_http_client_fetch_headers(pulled) < 0) {
     snprintf(err, err_size, "no response");
-  } else if (esp_http_client_get_status_code(client) != 200) {
+  } else if (esp_http_client_get_status_code(pulled) != 200) {
     // 403 from GitHub: too many requests from this address in the last hour.
-    snprintf(err, err_size, "HTTP status %d", esp_http_client_get_status_code(client));
+    snprintf(err, err_size, "HTTP status %d", esp_http_client_get_status_code(pulled));
   } else {
-    char chunk[512];
-    int n;
-    while ((n = esp_http_client_read(client, chunk, sizeof(chunk))) > 0) sink(ctx, chunk, (size_t)n);
-    ok = n == 0 && esp_http_client_is_complete_data_received(client);
-    if (!ok) snprintf(err, err_size, "connection lost while reading");
+    return true;
   }
-  esp_http_client_cleanup(client); // also closes the connection
-  return ok;
+  net_close();
+  return false;
+}
+
+int net_read(char *buf, size_t cap) {
+  if (!pulled) return -1;
+  int n = esp_http_client_read(pulled, buf, (int)cap);
+  if (n == 0 && !esp_http_client_is_complete_data_received(pulled)) return -1;
+  return n;
+}
+
+void net_close(void) {
+  if (pulled) esp_http_client_cleanup(pulled); // also closes the connection
+  pulled = NULL;
+}
+
+bool net_fetch(const char *url, net_sink_t sink, void *ctx, char *date, char *err, size_t err_size) {
+  if (!net_open(url, date, err, err_size)) return false;
+  char chunk[512];
+  int n;
+  while ((n = net_read(chunk, sizeof(chunk))) > 0) sink(ctx, chunk, (size_t)n);
+  net_close();
+  if (n < 0) snprintf(err, err_size, "connection lost while reading");
+  return n == 0;
 }
 
 typedef struct {

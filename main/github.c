@@ -78,7 +78,7 @@ static struct {
   int repo_count;
 } data;
 
-static jscan_t scan;
+#define scan jscan_shared // one answer is read at a time
 static github_request_t current;
 static char message[80]; // GitHub's, when it answers with an error
 

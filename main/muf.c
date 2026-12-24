@@ -22,7 +22,7 @@ enum { MAP_TOP = 44, MAP_HEIGHT = 328, FOOT = 380 };
 #define LABEL_EVERY 230 // pixels along a contour
 
 static map_view_t view;
-static jscan_t scan;
+#define scan jscan_shared // one answer is read at a time
 static time_t drawn_at;
 
 static struct {

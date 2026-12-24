@@ -7,13 +7,14 @@ CJSON  ?=
 
 TERM := ../main/term.c ../main/font.c ../main/term.h ../main/font.h ../main/board.h
 GFX := ../main/gfx.c ../main/assets.c ../main/gfx.h ../main/assets.h ../main/board.h
-TESTS := out/test_term out/test_gfx out/test_wspr out/test_github out/test_muf out/test_space
+TESTS := out/test_term out/test_gfx out/test_wspr out/test_github out/test_muf out/test_space out/test_hn out/test_xkcd out/test_sky out/test_sat out/test_aurora
 ifneq ($(wildcard $(CJSON)/cJSON.c),)
 TESTS += out/test_weather out/test_menu
 endif
 
 # Also leaves out/screen.pbm and out/weather.pbm, pictures of the rendered
-# terminal demo screen, the WSPR map, the GitHub screen, the MUF map, space weather and the forecast.
+# terminal demo screen, the WSPR map, the GitHub screen, the MUF map, space weather, Hacker News,
+# the comic and the forecast.
 all: $(TESTS)
 	./out/test_term out/screen.pbm
 	./out/test_gfx
@@ -21,6 +22,11 @@ all: $(TESTS)
 	./out/test_github out/github.pbm
 	./out/test_muf out/muf.pbm
 	./out/test_space out/space.pbm
+	./out/test_hn out/hn.pbm
+	./out/test_xkcd out/xkcd.pbm
+	./out/test_sky out/sky.pbm
+	./out/test_sat out/sat.pbm
+	./out/test_aurora out/aurora.pbm
 ifneq ($(filter out/test_weather,$(TESTS)),)
 	./out/test_weather out/weather.pbm
 	./out/test_menu
@@ -57,6 +63,31 @@ out/test_space: test_space.c $(wildcard space_*) ../main/space.c ../main/space.h
                 ../main/httpdate.c ../main/httpdate.h $(GFX)
 	@mkdir -p out
 	$(CC) $(CFLAGS) -I../main -o $@ test_space.c ../main/space.c ../main/jscan.c ../main/httpdate.c ../main/gfx.c \
+	  ../main/assets.c -lm
+
+out/test_hn: test_hn.c hn.json ../main/hn.c ../main/hn.h ../main/jscan.c ../main/jscan.h $(GFX)
+	@mkdir -p out
+	$(CC) $(CFLAGS) -I../main -o $@ test_hn.c ../main/hn.c ../main/jscan.c ../main/gfx.c ../main/assets.c
+
+out/test_xkcd: test_xkcd.c xkcd.json xkcd.png ../main/xkcd.c ../main/xkcd.h ../main/png.c ../main/png.h \
+               ../main/jscan.c ../main/jscan.h $(GFX)
+	@mkdir -p out
+	$(CC) $(CFLAGS) -I../main -o $@ test_xkcd.c ../main/xkcd.c ../main/png.c ../main/jscan.c ../main/gfx.c \
+	  ../main/assets.c
+
+out/test_sky: test_sky.c ../main/sky.c ../main/sky.h $(GFX)
+	@mkdir -p out
+	$(CC) $(CFLAGS) -I../main -o $@ test_sky.c ../main/sky.c ../main/gfx.c ../main/assets.c -lm
+
+out/test_sat: test_sat.c sat.tle ../main/sat.c ../main/sat.h ../main/orbit.c ../main/orbit.h ../main/httpdate.c $(GFX)
+	@mkdir -p out
+	$(CC) $(CFLAGS) -I../main -o $@ test_sat.c ../main/sat.c ../main/orbit.c ../main/httpdate.c ../main/gfx.c \
+	  ../main/assets.c -lm
+
+out/test_aurora: test_aurora.c ../main/aurora.c ../main/aurora.h ../main/jscan.c ../main/jscan.h ../main/map.h \
+                 ../main/mapdata.c $(GFX)
+	@mkdir -p out
+	$(CC) $(CFLAGS) -I../main -o $@ test_aurora.c ../main/aurora.c ../main/jscan.c ../main/mapdata.c ../main/gfx.c \
 	  ../main/assets.c -lm
 
 out/test_weather: test_weather.c forecast.json ../main/weather.c ../main/weather.h $(GFX)

@@ -13,7 +13,7 @@
 
 #define JSCAN_DEPTH 12  // objects and arrays inside each other
 #define JSCAN_PATH  96  // longer paths are cut
-#define JSCAN_VALUE 160 // longer values are cut (at a whole UTF-8 character)
+#define JSCAN_VALUE 512 // longer values are cut (at a whole UTF-8 character)
 
 // `value` is the text of the value: a string without its quotes and with its
 // escapes resolved, or the number, true, false or null as written.
@@ -45,3 +45,7 @@ void jscan_feed(jscan_t *j, const char *data, size_t len);
 
 // After the last piece: whether it was one complete JSON value.
 bool jscan_complete(const jscan_t *j);
+
+// A reader for all who read one answer at a time, as the screens do: it is
+// too large to keep one each.
+extern jscan_t jscan_shared;

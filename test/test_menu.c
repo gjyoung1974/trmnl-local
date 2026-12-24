@@ -110,8 +110,8 @@ static void test_bad_input(void) {
                                       "4", "Atlantis", "4", "95, 10", "z", "", "s", NULL}) == MENU_SAVE);
   CHECK(!memcmp(&s, &before, sizeof(s)));
   CHECK(strstr(screen, "Too long: at most 32 characters."));
-  CHECK(strstr(screen, "Not a number from 5 to 1440: 0"));
-  CHECK(strstr(screen, "Not a number from 5 to 1440: soon"));
+  CHECK(strstr(screen, "Not a number from 2 to 1440: 0"));
+  CHECK(strstr(screen, "Not a number from 2 to 1440: soon"));
   CHECK(strstr(screen, "The URL has to start with http://"));
   CHECK(strstr(screen, "Could not look up \"Atlantis\": no place with that name"));
   CHECK(strstr(screen, "Not a latitude"));
@@ -136,8 +136,20 @@ static void test_coordinates_and_erase(void) {
   CHECK(strstr(screen, "A GitHub user name has letters, digits and - only."));
   CHECK(run(&s, (const char *const[]){"w", "r", "g", "s", "g", "s", NULL}) == MENU_SAVE);
   CHECK(strstr(screen, "Nothing to show"));
-  CHECK(strstr(screen, "Nothing to show"));
   CHECK(!s.weather && !s.wspr && s.github);
+
+  // The newer screens, how often a screen is shown, and the satellites.
+  s = defaults();
+  CHECK(run(&s, (const char *const[]){"o", "A", "t", "k", "i", "k", "360", "i", "a", "0", "i", "z", "i", "w", "-1", "i", "w",
+                                      "20000", "l", "25544 27607,43017", "l", "ISS", "l", "1 2 3 4 5 6 7 8 9", "6", "2", "s",
+                                      NULL}) == MENU_SAVE);
+  CHECK(s.sky && s.aurora && s.sats && s.xkcd && s.refresh_min == 2);
+  CHECK(s.every_min[SHOW_XKCD] == 360 && s.every_min[SHOW_AURORA] == 0 && s.every_min[SHOW_WEATHER] == 0);
+  CHECK(!strcmp(s.satellites, "25544 27607,43017"));
+  CHECK(strstr(screen, "on, at most every 360 min"));
+  CHECK(strstr(screen, "No screen has the letter z"));
+  CHECK(strstr(screen, "Not a number from 0 to 10080: 20000"));
+  CHECK(strstr(screen, "Up to 8 numbers"));
 }
 
 int main(int argc, char **argv) {

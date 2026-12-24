@@ -46,6 +46,55 @@
 #ifndef SCREEN_SPACE
 #define SCREEN_SPACE 0
 #endif
+#ifndef SCREEN_HN
+#define SCREEN_HN 0
+#endif
+#ifndef SCREEN_XKCD
+#define SCREEN_XKCD 0
+#endif
+#ifndef SCREEN_SKY
+#define SCREEN_SKY 0
+#endif
+#ifndef SCREEN_SATS
+#define SCREEN_SATS 0
+#endif
+#ifndef SCREEN_AURORA
+#define SCREEN_AURORA 0
+#endif
+#ifndef SATELLITES
+#define SATELLITES "25544, 27607, 43017, 44909, 7530"
+#endif
+// How often each screen is shown at most, in minutes; 0: whenever its turn comes.
+#ifndef SCREEN_WEATHER_EVERY_MIN
+#define SCREEN_WEATHER_EVERY_MIN 0
+#endif
+#ifndef SCREEN_WSPR_EVERY_MIN
+#define SCREEN_WSPR_EVERY_MIN 0
+#endif
+#ifndef SCREEN_GITHUB_EVERY_MIN
+#define SCREEN_GITHUB_EVERY_MIN 0
+#endif
+#ifndef SCREEN_MUF_EVERY_MIN
+#define SCREEN_MUF_EVERY_MIN 0
+#endif
+#ifndef SCREEN_SPACE_EVERY_MIN
+#define SCREEN_SPACE_EVERY_MIN 0
+#endif
+#ifndef SCREEN_HN_EVERY_MIN
+#define SCREEN_HN_EVERY_MIN 0
+#endif
+#ifndef SCREEN_XKCD_EVERY_MIN
+#define SCREEN_XKCD_EVERY_MIN 0
+#endif
+#ifndef SCREEN_SKY_EVERY_MIN
+#define SCREEN_SKY_EVERY_MIN 0
+#endif
+#ifndef SCREEN_SATS_EVERY_MIN
+#define SCREEN_SATS_EVERY_MIN 0
+#endif
+#ifndef SCREEN_AURORA_EVERY_MIN
+#define SCREEN_AURORA_EVERY_MIN 60
+#endif
 #ifndef SCREEN_PAGE
 #define SCREEN_PAGE 0
 #endif
@@ -64,7 +113,7 @@
 // the partition is never erased.
 #define NAMESPACE "trmnl-term"
 #define KEY       "settings"
-#define VERSION   6 // change when settings_t changes: older saved settings are then ignored
+#define VERSION   8 // change when settings_t changes: older saved settings are then ignored
 
 typedef struct {
   int version;
@@ -82,6 +131,22 @@ void settings_defaults(settings_t *s) {
   s->github = SCREEN_GITHUB;
   s->muf = SCREEN_MUF;
   s->space = SCREEN_SPACE;
+  s->hn = SCREEN_HN;
+  s->xkcd = SCREEN_XKCD;
+  s->sky = SCREEN_SKY;
+  s->sats = SCREEN_SATS;
+  s->aurora = SCREEN_AURORA;
+  strlcpy(s->satellites, SATELLITES, sizeof(s->satellites));
+  s->every_min[SHOW_WEATHER] = SCREEN_WEATHER_EVERY_MIN;
+  s->every_min[SHOW_WSPR] = SCREEN_WSPR_EVERY_MIN;
+  s->every_min[SHOW_GITHUB] = SCREEN_GITHUB_EVERY_MIN;
+  s->every_min[SHOW_MUF] = SCREEN_MUF_EVERY_MIN;
+  s->every_min[SHOW_SPACE] = SCREEN_SPACE_EVERY_MIN;
+  s->every_min[SHOW_HN] = SCREEN_HN_EVERY_MIN;
+  s->every_min[SHOW_XKCD] = SCREEN_XKCD_EVERY_MIN;
+  s->every_min[SHOW_SKY] = SCREEN_SKY_EVERY_MIN;
+  s->every_min[SHOW_SATS] = SCREEN_SATS_EVERY_MIN;
+  s->every_min[SHOW_AURORA] = SCREEN_AURORA_EVERY_MIN;
   s->page = SCREEN_PAGE;
   strlcpy(s->github_user, GITHUB_USER, sizeof(s->github_user));
   strlcpy(s->place, WEATHER_PLACE, sizeof(s->place));
