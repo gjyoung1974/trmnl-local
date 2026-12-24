@@ -7,7 +7,7 @@
 #include <string.h>
 
 static void say(const menu_io_t *io, const char *fmt, ...) {
-  char text[400];
+  char text[640];
   va_list args;
   va_start(args, fmt);
   vsnprintf(text, sizeof(text), fmt, args);
@@ -58,7 +58,7 @@ static int screen_of(char key) {
 }
 
 static void draw(const menu_io_t *io, const settings_t *s, bool changed, const char *message) {
-  char status[200] = "";
+  char status[480] = "";
   if (io->status) io->status(status, sizeof(status));
 
   io->write("\033[2J\033[H"); // clear the screen

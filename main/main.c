@@ -38,6 +38,8 @@
 #include "driver/usb_serial_jtag.h"
 #include "epd.h"
 #include "esp_log.h"
+#include "esp_system.h"
+#include "esp_timer.h"
 #include "esp_sleep.h"
 #include "aurora.h"
 #include "github.h"
@@ -69,9 +71,13 @@ static const char *TAG = "main";
 
 static settings_t settings;
 
-static uint8_t frames[2][TERM_FB_SIZE];
-static uint8_t *shown = frames[0], *next = frames[1];
-static bool panel_in_sync; // false until `shown` is really what the panel shows
+// The frame that is drawn into. A second one, with what the panel shows, is
+// only needed for updates without a flash, which only pages from a server
+// get: it is allocated for those alone. That leaves the other screens 48 kB
+// more for their encrypted connections, which fail when memory is short.
+static uint8_t frame[TERM_FB_SIZE];
+static uint8_t *next = frame, *shown;
+static bool panel_in_sync; // false until the panel is known to show what was drawn last
 static int partials;
 
 // What the server sent last: a page, or a forecast as JSON.
@@ -86,35 +92,57 @@ static RTC_DATA_ATTR int comic_shown, comic_times;  // the last xkcd comic shown
 static RTC_DATA_ATTR int zone_offset_s;             // local time is UTC plus this,
 static RTC_DATA_ATTR time_t zone_asked;             // as open-meteo said then (0: never)
 static RTC_DATA_ATTR sat_passes_t passes;           // the satellite passes worked out last
+static RTC_DATA_ATTR uint32_t on_panel;            // the picture on the panel (see picture()); 0: not known
+static RTC_DATA_ATTR char problem_text[120];       // the last thing that went wrong,
+static RTC_DATA_ATTR time_t problem_at;            // and when
+// These survive a restart as well (but not a power cut): how often an update
+// hung and was cut short.
+static RTC_NOINIT_ATTR uint32_t stalls_valid, stalls;
 static bool woke_from_sleep;
+static bool sleeps; // the device sleeps between updates
+
+static void note_problem(const char *what, const char *why) {
+  snprintf(problem_text, sizeof(problem_text), "%s: %s", what, why);
+  problem_at = time(NULL);
+}
 
 // What fetch returns for a screen that has nothing new to show: the next
 // screen gets the turn.
 #define NOTHING_NEW (-2)
 #define COMIC_TIMES 3 // a comic is shown this often, then no more until the next
 
-// Puts the frame drawn into `next` on the panel. Does nothing if that changes
-// no pixel. `flash` asks for a flashing redraw.
-static void present(bool flash) {
-  if (panel_in_sync && memcmp(next, shown, TERM_FB_SIZE) == 0) return;
+// A number that stands for a picture: never 0.
+static uint32_t picture(const uint8_t *pixels) {
+  uint32_t sum = 2166136261u;
+  for (size_t i = 0; i < TERM_FB_SIZE; i++) sum = (sum ^ pixels[i]) * 16777619u;
+  return sum ? sum : 1;
+}
 
-  epd_mode_t mode = EPD_MODE_PARTIAL;
+// Puts the frame drawn into `next` on the panel. Does nothing if that changes
+// no pixel, which it can tell after a sleep too. `flash` asks for a flashing
+// redraw.
+static void present(bool flash) {
+  uint32_t drawn = picture(next);
+  if (drawn == on_panel) return;
+
+  epd_mode_t mode = EPD_MODE_FAST;
   if (!panel_in_sync) {
     // After power-on the panel shows anything; after sleep, our last picture,
     // which a single flash replaces cleanly.
     mode = woke_from_sleep ? EPD_MODE_FAST : EPD_MODE_FULL;
-  } else if (flash || partials >= FULL_REFRESH_EVERY) {
-    mode = EPD_MODE_FAST;
+  } else if (shown && !flash && partials < FULL_REFRESH_EVERY) {
+    mode = EPD_MODE_PARTIAL; // goes by what the panel shows
   }
   esp_err_t err = epd_update(mode, shown, next);
   if (err != ESP_OK) {
     ESP_LOGE(TAG, "panel update failed: %s", esp_err_to_name(err));
+    note_problem("the panel", esp_err_to_name(err));
     panel_in_sync = false; // the next call does a full update
+    on_panel = 0;
     return;
   }
-  uint8_t *tmp = shown;
-  shown = next;
-  next = tmp;
+  if (shown) memcpy(shown, next, TERM_FB_SIZE);
+  on_panel = drawn;
   partials = mode == EPD_MODE_PARTIAL ? partials + 1 : 0;
   panel_in_sync = true;
 }
@@ -251,11 +279,10 @@ static int xkcd_read(void *ctx, uint8_t *buf, size_t cap) {
 }
 
 // The comic's picture is decoded as it arrives, which takes some 40 kB of
-// working memory. There is no such memory to spare, so the decoder borrows
-// the frame that holds what the panel shows. That is safe because the update
-// that follows (present(true)) is a flashing one, which does not go by that
-// frame, and puts a true one in its place. If the picture cannot be shown,
-// the screen is the comic in words.
+// working memory. It is asked for once the connection stands: setting up an
+// encrypted connection is what takes most memory, and what fails first when
+// there is too little. If the picture cannot be shown, the screen is the
+// comic in words.
 //
 // A comic is shown COMIC_TIMES times, then its turn goes to the next screen
 // until there is a new one (NOTHING_NEW).
@@ -270,11 +297,13 @@ static int fetch_xkcd(char *err, size_t err_size) {
   comic_times++;
   bool open = net_open(xkcd_picture_url(), NULL, err, err_size);
   if (!open) ESP_LOGW(TAG, "%s: %s", xkcd_picture_url(), err);
-  if (!xkcd_draw(open ? xkcd_read : NULL, NULL, next, shown, TERM_FB_SIZE, err, err_size) && open) {
-    ESP_LOGW(TAG, "%s: %s", xkcd_picture_url(), err);
+  void *work = open ? malloc(XKCD_WORK_SIZE) : NULL;
+  if (!xkcd_draw(work ? xkcd_read : NULL, NULL, next, work, XKCD_WORK_SIZE, err, err_size) && open) {
+    ESP_LOGW(TAG, "%s: %s", xkcd_picture_url(), work ? err : "no memory to decode it");
+    note_problem("the comic's picture", work ? err : "no memory to decode it");
   }
+  free(work);
   net_close();
-  shown[0] = (uint8_t)~next[0]; // whatever the decoder left there: not the same picture
   return 0;
 }
 
@@ -325,11 +354,21 @@ static bool fetch_sky(char *err, size_t err_size) {
   return true;
 }
 
-// Working out a satellite's passes takes a second or so of arithmetic: a
-// pause after each piece lets the rest of the system have its turn.
+// Working out one satellite's passes takes a second or two of arithmetic,
+// and one piece of the answer can hold several satellites. So the answer is
+// passed on a line at a time, with a pause whenever that took a while, to let
+// the rest of the system have its turn (and keep the watchdog quiet).
 static void sat_sink(void *ctx, const char *data, size_t len) {
   (void)ctx;
-  sat_feed(data, len);
+  while (len > 0) {
+    const char *end = memchr(data, '\n', len);
+    size_t line = end ? (size_t)(end - data) + 1 : len;
+    int64_t began = esp_timer_get_time();
+    sat_feed(data, line);
+    if (esp_timer_get_time() - began > 200000) vTaskDelay(1);
+    data += line;
+    len -= line;
+  }
   vTaskDelay(1);
 }
 
@@ -362,14 +401,16 @@ static void aurora_sink(void *ctx, const char *data, size_t len) {
 }
 
 // The forecast is a grid of 22 kB, kept while the megabyte of the answer
-// goes by: in the frame that holds what the panel shows, as the comic's
-// decoder is. If it fails the frame is lost all the same, and the next
-// update of the panel must not go by it.
+// goes by.
 static bool fetch_aurora(char *err, size_t err_size) {
-  aurora_begin(settings.latitude, settings.longitude, shown);
+  uint8_t *grid = malloc(AURORA_WORK_SIZE);
+  if (!grid) {
+    snprintf(err, err_size, "no memory for the forecast");
+    return false;
+  }
+  aurora_begin(settings.latitude, settings.longitude, grid);
   bool ok = net_fetch(AURORA_URL, aurora_sink, NULL, NULL, err, err_size) && aurora_end(settings.place, next, err, err_size);
-  if (ok) shown[0] = (uint8_t)~next[0];
-  else panel_in_sync = false;
+  free(grid);
   return ok;
 }
 
@@ -422,6 +463,62 @@ static void deep_sleep(int seconds) {
   esp_deep_sleep_start();
 }
 
+// fetch(), with a note in the log of what it was and how long it took: the
+// first thing to look at when the screens seem to stand still.
+static int timed_fetch(show_t screen, char *err, size_t err_size) {
+  int64_t began = esp_timer_get_time();
+  ESP_LOGI(TAG, "loading %s", source(screen));
+  int len = fetch(screen, err, err_size);
+  ESP_LOGI(TAG, "%s: %s after %d ms", source(screen), len == NOTHING_NEW ? "nothing new" : len < 0 ? "failed" : "done",
+           (int)((esp_timer_get_time() - began) / 1000));
+  return len;
+}
+
+// An update that hangs (a server that never answers and never hangs up, a
+// fault in the Wi-Fi) would leave the panel as it is for good, and on battery
+// drain it within a day. So every update has to end within DEADLINE_S: if it
+// does not, the device sleeps until the next one is due as if it had failed,
+// or, where it does not sleep, starts over.
+#define DEADLINE_S     300
+#define MISSES_AT_ONCE 3 // screens tried in one update before giving up until the next
+static esp_timer_handle_t deadline;
+static int sleep_s;
+
+static void on_deadline(void *arg) {
+  (void)arg;
+  ESP_LOGE(TAG, "the update did not end within %d s: cutting it short", DEADLINE_S);
+  if (stalls_valid != 0x57a11ed) stalls = 0;
+  stalls_valid = 0x57a11ed;
+  stalls++;
+  if (sleeps && !usb_serial_jtag_is_connected()) {
+    esp_sleep_enable_timer_wakeup((uint64_t)sleep_s * 1000000);
+    esp_deep_sleep_enable_gpio_wakeup(BIT64(PIN_BUTTON), ESP_GPIO_WAKEUP_GPIO_LOW);
+    esp_deep_sleep_start();
+  }
+  esp_restart();
+}
+
+// For the settings menu: how the device is doing.
+void main_status(char *buf, size_t cap) {
+  static const char *const reasons[] = {
+      [ESP_RST_POWERON] = "power on", [ESP_RST_SW] = "restart",       [ESP_RST_PANIC] = "a crash",
+      [ESP_RST_INT_WDT] = "watchdog", [ESP_RST_TASK_WDT] = "watchdog", [ESP_RST_WDT] = "watchdog",
+      [ESP_RST_DEEPSLEEP] = "waking from sleep", [ESP_RST_BROWNOUT] = "low supply voltage", [ESP_RST_USB] = "the USB port",
+  };
+  esp_reset_reason_t reason = esp_reset_reason();
+  const char *why = (size_t)reason < sizeof(reasons) / sizeof(reasons[0]) && reasons[reason] ? reasons[reason] : "something else";
+  int used = snprintf(buf, cap, "Memory: %u kB free, %u kB at the lowest\nStarted by: %s\n",
+                      (unsigned)esp_get_free_heap_size() / 1024, (unsigned)esp_get_minimum_free_heap_size() / 1024, why);
+  if (used < (int)cap && stalls_valid == 0x57a11ed && stalls > 0) {
+    used += snprintf(buf + used, cap - (size_t)used, "Updates cut short because they hung: %u\n", (unsigned)stalls);
+  }
+  if (used < (int)cap && problem_text[0]) {
+    long ago = (long)(time(NULL) - problem_at) / 60;
+    if (ago >= 0 && ago < 100000) snprintf(buf + used, cap - (size_t)used, "Last problem, %ld min ago: %s\n", ago, problem_text);
+    else snprintf(buf + used, cap - (size_t)used, "Last problem: %s\n", problem_text);
+  }
+}
+
 // Whether a screen may be shown now, by how often it is set to show.
 static bool due(show_t screen) {
   time_t now = time(NULL), from = not_before[screen];
@@ -442,6 +539,7 @@ void app_main(void) {
   settings_load(&settings);
   ESP_ERROR_CHECK(epd_init());
   console_start(&settings);
+  if (settings.page) shown = calloc(1, TERM_FB_SIZE); // before the Wi-Fi takes its share; without it every update flashes
   net_start(settings.wifi_ssid, settings.wifi_password); // joins while the first screen is drawn
   net_time_start(settings.ntp_server);
   if (!woke_from_sleep) {
@@ -449,6 +547,9 @@ void app_main(void) {
     failures = 0;
     turn = 0;
     memset(not_before, 0, sizeof(not_before));
+    on_panel = 0;
+    problem_text[0] = '\0';
+    if (esp_reset_reason() == ESP_RST_POWERON) stalls_valid = 0;
     comic_shown = comic_times = 0;
     zone_asked = 0;
     passes.made = 0;
@@ -482,40 +583,71 @@ void app_main(void) {
   // again and redraws with a flash. Asleep, a failed request is not retried
   // early, to spare the battery when the network is down.
   bool sleepy = settings.sleep && interval_s >= 60;
+  sleeps = sleepy;
+  sleep_s = interval_s;
+  const esp_timer_create_args_t timer = {.callback = on_deadline, .name = "deadline"};
+  ESP_ERROR_CHECK(esp_timer_create(&timer, &deadline));
   if (sleepy) {
     retry_s = interval_s;
     max_failures = 3;
   }
 
   for (;;) {
+    // Whatever happens, this update ends: see on_deadline.
+    esp_timer_stop(deadline);
+    esp_timer_start_once(deadline, DEADLINE_S * 1000000ULL);
+
     // The next screen in turn that is due: some are set to show less often
-    // than at every turn, and one may have nothing new.
-    show_t screen = SHOW_PAGE;
-    char err[96];
-    int len = page ? fetch(screen, err, sizeof(err)) : NOTHING_NEW;
-    for (int tried = 0; !page && tried < screen_count && len == NOTHING_NEW; tried++) {
+    // than at every turn, and one may have nothing new. If a screen cannot be
+    // had, the next one gets its turn right away, so that one server that is
+    // down does not leave the panel as it is; but not more than a few, and
+    // none without the network.
+    show_t screen = SHOW_PAGE, missed = SHOW_PAGE;
+    char err[96] = "", problem[96] = "";
+    int len = page ? timed_fetch(screen, err, sizeof(err)) : NOTHING_NEW, misses = 0;
+    if (page && len < 0) {
+      misses = 1;
+      snprintf(problem, sizeof(problem), "%s", err);
+    }
+    for (int tried = 0; !page && tried < screen_count && len < 0 && misses < MISSES_AT_ONCE; tried++) {
       screen = screens[turn++ % screen_count];
       if (!due(screen)) continue;
-      len = fetch(screen, err, sizeof(err));
-      if (len == NOTHING_NEW) put_off(screen, 60); // not worth asking again at every turn
+      len = timed_fetch(screen, err, sizeof(err));
+      if (len == NOTHING_NEW) {
+        put_off(screen, 60); // not worth asking again at every turn
+      } else if (len < 0) {
+        ESP_LOGW(TAG, "%s: %s", source(screen), err);
+        note_problem(source(screen), err);
+        if (misses++ == 0) {
+          missed = screen;
+          snprintf(problem, sizeof(problem), "%s", err);
+        }
+        if (!net_wait_online(0)) break; // the others would fare no better
+      }
     }
-    if (len == NOTHING_NEW) {
-      ESP_LOGI(TAG, "no screen is due: the panel stays as it is");
-    } else if (len >= 0) {
+    if (len >= 0) {
       if (!page) put_off(screen, settings.every_min[screen]);
       if (page) show(incoming, len);
       else present(true); // fetch drew it
       have_page = true;
       failures = 0;
+    } else if (misses == 0) {
+      ESP_LOGI(TAG, "no screen is due: the panel stays as it is");
     } else {
-      ESP_LOGW(TAG, "%s: %s", source(screen), err);
+      if (page) {
+        ESP_LOGW(TAG, "%s: %s", source(screen), problem);
+        note_problem(source(screen), problem);
+      }
       if (!have_page || ++failures >= max_failures) {
-        showf("Cannot load %s\n%s\n\nTrying again every %d s.\n", source(screen), err, retry_s);
+        showf("Cannot load %s\n%s\n\nTrying again every %d s.\n", source(page ? screen : missed), problem, retry_s);
         have_page = false;
       }
     }
+    ESP_LOGI(TAG, "memory: %u bytes free, %u at the lowest", (unsigned)esp_get_free_heap_size(),
+             (unsigned)esp_get_minimum_free_heap_size());
+    esp_timer_stop(deadline);
 
-    int wait_s = len >= 0 || len == NOTHING_NEW ? interval_s : retry_s;
+    int wait_s = len >= 0 || misses == 0 ? interval_s : retry_s;
     // A computer on the USB port keeps the device awake, for the settings
     // menu, the log and flashing. (A charger does not: it is no USB host.)
     if (sleepy && !usb_serial_jtag_is_connected()) deep_sleep(wait_s);

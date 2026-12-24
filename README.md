@@ -303,6 +303,9 @@ the round:
 
 If no screen is due, the panel stays as it is until the next update.
 
+A screen that cannot be loaded gives its turn to the next one right away (up to three
+in one update), so one server that is down does not hold up the round.
+
 ### Battery
 
 With `SLEEP` on (`7` in the settings menu; the default), the device deep sleeps between
@@ -380,7 +383,8 @@ printf '\033[1mbold\033[0m \033[7m reverse \033[0m\n\033[24;1Hlast row'
 E-paper is slow: a redraw takes one to two seconds. A response that changes nothing
 on screen causes no redraw.
 
-Most redraws are partial: only changed pixels are driven and nothing flashes, but faint
+The screens in turn are redrawn with one flash. Pages from your own server are mostly
+redrawn in part: only changed pixels are driven and nothing flashes, but faint
 ghosts build up. Every 20th redraw (`FULL_REFRESH_EVERY` in `main/main.c`) is a
 flashing one that removes them. Start the body with a form feed (`\f`) to ask for a
 flashing redraw of that page.
@@ -391,6 +395,9 @@ Until the first page arrives the screen says what the device is waiting for. Aft
 that, a page stays up until three requests in a row have failed (thirty for the
 forecast), and then the screen
 shows the reason (no Wi-Fi, cannot connect, HTTP status).
+
+An update that hangs is cut short after five minutes (`DEADLINE_S` in `main/main.c`):
+the device then sleeps until the next update, or restarts if it does not sleep.
 
 With sleep switched off the firmware keeps the chip awake and the Wi-Fi on: run it
 from USB power then, not the battery.
@@ -414,6 +421,10 @@ the font size.
 
 - `make monitor` shows the device log, including the IP address it got and why a
   request failed. It resets the device when it connects.
+- If the screens stop changing, open the settings menu: under the Wi-Fi and time lines
+  it shows the free memory and its lowest point, what started the device last (power
+  on, a crash, a watchdog, low supply voltage), how many updates were cut short
+  because they hung, and the last thing that failed with its reason.
 - `cannot connect`: check that the server listens on the network and not only on
   localhost, and that a firewall on the server lets the port through.
 - `panel still busy` errors mean the panel is not answering: check the pins in

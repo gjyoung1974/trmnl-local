@@ -19,6 +19,8 @@ static const char *TAG = "console";
 
 static const settings_t *running;
 
+void main_status(char *buf, size_t cap); // in main.c: memory, restarts, the last problem
+
 // Gives up on a host that stopped reading, so the task cannot hang on it.
 #define WRITE_TIMEOUT pdMS_TO_TICKS(500)
 
@@ -109,7 +111,8 @@ static void status(char *buf, size_t cap) {
     gmtime_r(&now, &tm);
     strftime(clock, sizeof(clock), "%a %Y-%m-%d %H:%M:%S UTC", &tm);
   }
-  snprintf(buf, cap, "Wi-Fi: %s\nTime:  %s\n", net, clock);
+  int used = snprintf(buf, cap, "Wi-Fi: %s\nTime:  %s\n", net, clock);
+  if (used < (int)cap) main_status(buf + used, cap - (size_t)used);
 }
 
 static void restart(const char *problem, const char *done) {
