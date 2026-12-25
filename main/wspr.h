@@ -8,7 +8,7 @@
 #include <stdint.h>
 
 // Writes the URL of the query for a call sign: the receivers, bands and totals
-// of the 24 hours up to its latest spot (looking back 30 days). Returns the
+// of the 24 hours up to the time of the query. Returns the
 // length, or -1 if it does not fit or the call sign is not one.
 int wspr_url(char *url, size_t cap, const char *callsign);
 

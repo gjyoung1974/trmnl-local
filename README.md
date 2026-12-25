@@ -115,9 +115,9 @@ shows the whole world when they are spread wide. Distances are in miles with imp
 units.
 
 The spots come from the [wspr.live](https://wspr.live) database (no account; plain
-http to `db1.wspr.live`) and cover the 24 hours up to the call sign's latest spot,
-looking back 30 days: a station that is off the air keeps showing its last session,
-and the title says when that was. The farthest 150 receivers are drawn; the totals
+http to `db1.wspr.live`) and cover the 24 hours up to the moment the screen
+loads, which the title shows: a station that has been off the air for a day gets an
+empty map. The farthest 150 receivers are drawn; the totals
 count all of them. The map updates as often as the forecast (`6` in the menu).
 
 The coastlines and borders are [Natural Earth](https://www.naturalearthdata.com/)

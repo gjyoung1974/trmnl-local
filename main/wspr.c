@@ -13,15 +13,13 @@
 #define MAX_BANDS     24
 
 // One row of each kind, told apart by the first column:
-//   H  locator and time of the latest spot | tx lat | tx lon | receivers | 0 | spots
+//   H  locator and the time of the query (UTC) | tx lat | tx lon | receivers | 0 | spots
 //   B  band | 0 | 0 | farthest km | receivers | spots       (one per band)
 //   R  receiver | lat | lon | farthest km | best SNR | spots (the farthest MAX_RECEIVERS)
-// %s is the call sign. The database allows two levels of subqueries, no more.
-#define WHERE \
-  "tx_sign='%s' AND time>subtractDays(now(),31) AND time>subtractHours(" \
-  "(SELECT max(time) FROM wspr.rx WHERE tx_sign='%s' AND time>subtractDays(now(),30)),24)"
+// %s is the call sign. The spots are those of the 24 hours up to the query.
+#define WHERE "tx_sign='%s' AND time>subtractHours(now(),24)"
 static const char query[] =
-    "SELECT 'H',concat(any(tx_loc),' ',formatDateTime(max(time),'%%Y-%%m-%%d %%H:%%i')),"
+    "SELECT 'H',concat(any(tx_loc),' ',formatDateTime(now(),'%%Y-%%m-%%d %%H:%%i')),"
     "round(any(tx_lat),2),round(any(tx_lon),2),toInt32(uniqExact(rx_sign)),toInt32(0),count() "
     "FROM wspr.rx WHERE " WHERE
     " UNION ALL SELECT 'B',toString(band),0,0,toInt32(max(distance)),toInt32(uniqExact(rx_sign)),count() "
@@ -44,7 +42,7 @@ int wspr_url(char *url, size_t cap, const char *callsign) {
   if (n == 0 || callsign[n]) return -1;
 
   static char sql[1400];
-  int len = snprintf(sql, sizeof(sql), query, call, call, call, call, call, call);
+  int len = snprintf(sql, sizeof(sql), query, call, call, call);
   if (len >= (int)sizeof(sql)) return -1;
 
   size_t used = (size_t)snprintf(url, cap, "http://db1.wspr.live/?query=");
@@ -70,7 +68,7 @@ typedef struct {
 } band_t;
 
 static struct {
-  char locator[12], latest[20]; // "2026-12-21 17:58", UTC
+  char locator[12], asked[20]; // when the query ran: "2026-12-21 17:58", UTC
   map_place_t home;
   int receivers, spots;
   receiver_t receiver[MAX_RECEIVERS];
@@ -106,7 +104,13 @@ static bool parse(const char *answer) {
     switch (column[0][0]) {
     case 'H':
       header = true;
-      sscanf(column[1], "%11s %19[0-9: -]", data.locator, data.latest);
+      // The time is the last 16 characters; there is no locator without spots.
+      if (strlen(column[1]) >= 16) {
+        char *time = column[1] + strlen(column[1]) - 16;
+        snprintf(data.asked, sizeof(data.asked), "%s", time);
+        *time = '\0';
+      }
+      sscanf(column[1], "%11s", data.locator);
       data.home = (map_place_t){atof(column[2]), atof(column[3])};
       data.receivers = atoi(column[4]);
       data.spots = atoi(column[6]);
@@ -136,7 +140,7 @@ static bool parse(const char *answer) {
 
 // ---- the screen -------------------------------------------------------------
 //
-//   0 ..  44  title bar: call sign, the time the spots are from
+//   0 ..  44  title bar: call sign, the 24 hours the spots are from
 //  44 .. 372  map: the station, its receivers and the paths to them
 // 378 .. 480  totals, the farthest receiver, the bands
 
@@ -171,9 +175,9 @@ static int by_band(const void *a, const void *b) { return ((const band_t *)a)->b
 static void title_bar(const char *callsign) {
   static const char *const months[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun",
                                        "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
-  char text[80] = "No spots in the last 30 days";
+  char text[80] = "The last 24 hours";
   int month, day, hour, minute;
-  if (sscanf(data.latest, "%*d-%d-%d %d:%d", &month, &day, &hour, &minute) == 4 && month >= 1 && month <= 12) {
+  if (sscanf(data.asked, "%*d-%d-%d %d:%d", &month, &day, &hour, &minute) == 4 && month >= 1 && month <= 12) {
     snprintf(text, sizeof(text), "24 hours to %d %s %02d:%02d UTC", day, months[month - 1], hour, minute);
   }
   gfx_rect(0, 0, EPD_WIDTH, 44, GFX_BLACK);

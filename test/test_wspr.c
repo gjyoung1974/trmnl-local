@@ -40,6 +40,7 @@ static void test_url(void) {
   CHECK(len < 2000); // has to fit the HTTP client's send buffer (net.c)
   CHECK(!strncmp(url, "http://db1.wspr.live/?query=SELECT%20", 37));
   CHECK(strstr(url, "tx_sign%3D%27WA8Q%27")); // upper case, quoted
+  CHECK(strstr(url, "subtractHours(now(),24)")); // the 24 hours up to the query
   CHECK(!strchr(url, ' ') && !strchr(url, '\''));
   CHECK(wspr_url(url, sizeof(url), "VE3/WA8Q-1") > 0);
   CHECK(wspr_url(small, sizeof(small), "WA8Q") == -1);
@@ -136,6 +137,12 @@ static void test_answers(void) {
   // A station nobody heard still gets a map.
   CHECK(wspr_draw("H\t \t0\t0\t0\t0\t0\n", "WA8Q", false, frame, err, sizeof(err)));
   CHECK(ink(frame, 0, 44, EPD_WIDTH, 328) > 1000);
+  // As the database answers then: the time and no locator, which is not shown.
+  CHECK(wspr_draw("H\t 2026-12-25 17:58\t0\t0\t0\t0\t0\n", "WA8Q", false, frame, err, sizeof(err)));
+  CHECK(ink(frame, 0, 382 + 60, 220, 38) == 0);
+  CHECK(wspr_draw("H\tDM43ch 2026-12-25 17:58\t33\t-111\t0\t0\t0\n", "WA8Q", false, other, err, sizeof(err)));
+  CHECK(ink(other, 0, 382 + 60, 220, 38) > 50);
+  CHECK(!memcmp(frame, other, EPD_WIDTH / 8 * 44)); // the same title: the 24 hours up to the query
 
   // Odd values and more rows than fit leave gaps, not crashes.
   static char many[40000];
